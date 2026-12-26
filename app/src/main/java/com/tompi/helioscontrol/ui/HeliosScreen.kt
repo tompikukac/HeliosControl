@@ -2,12 +2,14 @@ package com.tompi.helioscontrol.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -15,6 +17,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -25,8 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tompi.helioscontrol.Address
@@ -80,9 +86,15 @@ fun HeliosScreen(
             )
         },
     ) { padding ->
+        // A töltést az értékek helyén látszó csíkok jelzik, ezért a lehúzás jelzője elengedés után eltűnik.
+        var pulled by remember { mutableStateOf(false) }
+        LaunchedEffect(pulled) { pulled = false }
         PullToRefreshBox(
-            isRefreshing = ui.busy,
-            onRefresh = onRefresh,
+            isRefreshing = pulled,
+            onRefresh = {
+                pulled = true
+                onRefresh()
+            },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             Column(
@@ -93,46 +105,59 @@ fun HeliosScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ui.message?.let { WarningCard(it) }
-                ui.helios?.let { HeliosContent(it, enabled = !ui.busy, onLevel, onManual, onParty) }
+                val errorCode = ui.helios?.errorCode ?: 0
+                if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
+                HeliosContent(ui.helios.takeUnless { ui.busy }, loading = ui.busy, onLevel, onManual, onParty)
             }
         }
     }
 }
 
+/** A váz mindig látszik; [state] null, amíg nincs érvényes adat (töltéskor vagy hiba után). */
 @Composable
 private fun HeliosContent(
-    state: HeliosState,
-    enabled: Boolean,
+    state: HeliosState?,
+    loading: Boolean,
     onLevel: (Int) -> Unit,
     onManual: (Boolean) -> Unit,
     onParty: (Boolean) -> Unit,
 ) {
-    if (state.errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: ${state.errorCode}")
+    val enabled = state != null
 
     Section("Üzemmód") {
-        Choice(listOf(false to "Automata", true to "Kézi"), state.manual, enabled, onManual)
-        Text(
-            if (state.manual) "A heti program most nem érvényesül." else "A heti program szerint működik.",
-            style = MaterialTheme.typography.bodyMedium,
+        Choice(listOf(false to "Automata", true to "Kézi"), state?.manual, enabled, onManual)
+        Value(
+            state?.let { if (it.manual) "A heti program most nem érvényesül." else "A heti program szerint működik." },
+            loading,
+            MaterialTheme.typography.bodyMedium,
         )
     }
 
     Section("Fokozat") {
-        Choice(HeliosClient.LEVELS.map { it to "$it" }, state.level, enabled, onLevel) { "$it. fokozat" }
-        val note = when {
-            state.party -> "A party mód felülírhatja a fokozatot."
-            state.quiet -> "A csendes mód felülírhatja a fokozatot."
-            !state.manual -> "Fokozat választásakor kézi módra vált."
-            else -> null
-        }
-        note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, enabled, onLevel) { "$it. fokozat" }
+        Value(
+            state?.let {
+                when {
+                    it.party -> "A party mód felülírhatja a fokozatot."
+                    it.quiet -> "A csendes mód felülírhatja a fokozatot."
+                    !it.manual -> "Fokozat választásakor kézi módra vált."
+                    else -> ""
+                }
+            },
+            loading,
+            MaterialTheme.typography.bodyMedium,
+        )
     }
 
     Section("Party mód") {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(if (state.party) "Még ${state.partyRemainingMinutes} perc" else "Kikapcsolva")
+            Value(
+                state?.let { if (it.party) "Még ${it.partyRemainingMinutes} perc" else "Kikapcsolva" },
+                loading,
+                MaterialTheme.typography.bodyLarge,
+            )
             Switch(
-                checked = state.party,
+                checked = state?.party == true,
                 onCheckedChange = onParty,
                 enabled = enabled,
                 modifier = Modifier.semantics { contentDescription = "Party mód" },
@@ -141,22 +166,25 @@ private fun HeliosContent(
     }
 
     Section("Hőmérsékletek") {
-        ValueRow("Külső levegő", temperature(state.outdoor))
-        ValueRow("Befújt levegő", temperature(state.supply))
-        ValueRow("Elszívott levegő", temperature(state.extract))
-        ValueRow("Kidobott levegő", temperature(state.exhaust))
+        ValueRow("Külső levegő", state?.let { temperature(it.outdoor) }, loading)
+        ValueRow("Befújt levegő", state?.let { temperature(it.supply) }, loading)
+        ValueRow("Elszívott levegő", state?.let { temperature(it.extract) }, loading)
+        ValueRow("Kidobott levegő", state?.let { temperature(it.exhaust) }, loading)
     }
 
     Section("Állapot") {
         ValueRow(
             "Bypass",
-            when (state.bypassOpen) {
-                true -> "Nyitva"
-                false -> "Zárva"
-                null -> "Nincs adat"
+            state?.let {
+                when (it.bypassOpen) {
+                    true -> "Nyitva"
+                    false -> "Zárva"
+                    null -> "Nincs adat"
+                }
             },
+            loading,
         )
-        ValueRow("Hibakód", if (state.errorCode == 0L) "Nincs hiba" else "${state.errorCode}")
+        ValueRow("Hibakód", state?.let { if (it.errorCode == 0L) "Nincs hiba" else "${it.errorCode}" }, loading)
     }
 }
 
@@ -174,7 +202,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 @Composable
 private fun <T> Choice(
     options: List<Pair<T, String>>,
-    selected: T,
+    selected: T?,
     enabled: Boolean,
     onSelect: (T) -> Unit,
     description: (T) -> String? = { null },
@@ -194,10 +222,19 @@ private fun <T> Choice(
 }
 
 @Composable
-private fun ValueRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+private fun ValueRow(label: String, value: String?, loading: Boolean) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(label)
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        Value(value, loading, MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** Egy érték, töltéskor a helyén csíkkal. A magassága nem változik, így a képernyő nem ugrál. */
+@Composable
+private fun Value(text: String?, loading: Boolean, style: TextStyle) {
+    Box(contentAlignment = Alignment.CenterStart) {
+        Text(if (loading) "" else text ?: "–", style = style)
+        if (loading) LinearProgressIndicator(Modifier.width(56.dp))
     }
 }
 
