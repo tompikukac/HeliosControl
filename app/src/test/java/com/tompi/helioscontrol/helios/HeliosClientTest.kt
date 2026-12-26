@@ -103,11 +103,10 @@ class HeliosClientTest {
     }
 
     @Test
-    fun switchesModeAndParty() {
-        assertTrue(client.setManual(true).manual)
-        assertFalse(client.setManual(false).manual)
+    fun switchesParty() {
         assertTrue(client.setParty(true).party)
-        assertEquals(listOf("v00101=1", "v00101=0", "v00094=1"), device.writes)
+        assertFalse(client.setParty(false).party)
+        assertEquals(listOf("v00094=1", "v00094=0"), device.writes)
     }
 
     @Test

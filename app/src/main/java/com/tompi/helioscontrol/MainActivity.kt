@@ -35,7 +35,6 @@ class MainActivity : ComponentActivity() {
                     onRefresh = viewModel::refresh,
                     onRefreshTemperatures = viewModel::refreshTemperatures,
                     onLevel = viewModel::setLevel,
-                    onManual = viewModel::setManual,
                     onParty = viewModel::setParty,
                     onAddress = viewModel::saveAddress,
                 )

@@ -61,7 +61,6 @@ fun HeliosScreen(
     onRefresh: () -> Unit,
     onRefreshTemperatures: () -> Unit,
     onLevel: (Int) -> Unit,
-    onManual: (Boolean) -> Unit,
     onParty: (Boolean) -> Unit,
     onAddress: (Address) -> Unit,
 ) {
@@ -113,7 +112,7 @@ fun HeliosScreen(
                 val errorCode = ui.status?.errorCode ?: 0
                 if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
                 val status = ui.status.takeUnless { ui.statusLoading }
-                ControlSections(status, ui.statusLoading, onLevel, onManual, onParty)
+                ControlSections(status, ui.statusLoading, onLevel, onParty)
                 TemperatureSection(
                     ui.temperatures.takeUnless { ui.temperaturesLoading },
                     ui.temperaturesLoading,
@@ -131,19 +130,9 @@ private fun ControlSections(
     state: HeliosStatus?,
     loading: Boolean,
     onLevel: (Int) -> Unit,
-    onManual: (Boolean) -> Unit,
     onParty: (Boolean) -> Unit,
 ) {
     val enabled = state != null
-
-    Section("Üzemmód") {
-        Choice(listOf(false to "Automata", true to "Kézi"), state?.manual, enabled, onManual)
-        Value(
-            state?.let { if (it.manual) "A heti program most nem érvényesül." else "A heti program szerint működik." },
-            loading,
-            MaterialTheme.typography.bodyMedium,
-        )
-    }
 
     Section("Fokozat") {
         Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, enabled, onLevel) { "$it. fokozat" }
@@ -152,7 +141,6 @@ private fun ControlSections(
                 when {
                     it.party -> "A party mód felülírhatja a fokozatot."
                     it.quiet -> "A csendes mód felülírhatja a fokozatot."
-                    !it.manual -> "Fokozat választásakor kézi módra vált."
                     else -> ""
                 }
             },
@@ -302,7 +290,7 @@ private fun HeliosScreenPreview() {
                 ),
                 temperatures = Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0),
             ),
-            onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onManual = {}, onParty = {}, onAddress = {},
+            onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onParty = {}, onAddress = {},
         )
     }
 }

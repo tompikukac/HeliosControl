@@ -54,11 +54,6 @@ class HeliosClient(
         }
     }
 
-    fun setManual(manual: Boolean): HeliosStatus = session {
-        write(Variable.MODE, if (manual) 1 else 0)
-        readStatusUntil { it.manual == manual }
-    }
-
     fun setParty(on: Boolean): HeliosStatus = session {
         write(Variable.PARTY, if (on) 1 else 0)
         readStatusUntil { it.party == on }

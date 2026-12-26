@@ -62,8 +62,6 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setLevel(level: Int) = change({ it.manual && it.level == level }) { setLevel(level) }
 
-    fun setManual(manual: Boolean) = change({ it.manual == manual }) { setManual(manual) }
-
     fun setParty(on: Boolean) = change({ it.party == on }) { setParty(on) }
 
     /** Beállítás; az [accepted] azt nézi, hogy a készülék tényleg átvette-e. */
