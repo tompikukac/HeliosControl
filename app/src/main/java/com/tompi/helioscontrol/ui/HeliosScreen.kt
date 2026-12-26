@@ -2,13 +2,11 @@ package com.tompi.helioscontrol.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +15,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -25,8 +22,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +73,6 @@ fun HeliosScreen(
             TopAppBar(
                 title = { Text("Szellőztető") },
                 actions = {
-                    TextButton(onClick = onRefresh, enabled = !ui.busy) { Text("Frissítés") }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Beállítások")
                     }
@@ -84,19 +80,21 @@ fun HeliosScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PullToRefreshBox(
+            isRefreshing = ui.busy,
+            onRefresh = onRefresh,
+            modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            Box(Modifier.fillMaxWidth().height(4.dp)) {
-                if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ui.message?.let { WarningCard(it) }
+                ui.helios?.let { HeliosContent(it, enabled = !ui.busy, onLevel, onManual, onParty) }
             }
-            ui.message?.let { WarningCard(it) }
-            ui.helios?.let { HeliosContent(it, enabled = !ui.busy, onLevel, onManual, onParty) }
         }
     }
 }
