@@ -1,0 +1,104 @@
+package com.tompi.helioscontrol.helios
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HeliosClientTest {
+    private val device = FakeHelios()
+    private val client = HeliosClient("127.0.0.1", device.port, timeoutMs = 1_000, retryDelayMs = 5)
+
+    @After
+    fun stop() = device.close()
+
+    @Test
+    fun readsWholeStateWithoutWriting() {
+        val expected = HeliosState(
+            manual = false, level = 2, outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = -1.5,
+            party = false, partyRemainingMinutes = 0, quiet = false, errorCode = 0, bypassOpen = false,
+        )
+        assertEquals(expected, client.readState())
+        assertEquals(emptyList<String>(), device.writes)
+    }
+
+    /** A bájtok a valódi készülékhez leírt v00104-példával egyeznek (a tranzakciószám kivételével). */
+    @Test
+    fun framesMatchDocumentedExample() {
+        client.readState()
+        val index = device.requests.indexOfFirst { "76 30 30 31 30 34" in it }
+        assertEquals("00 00 00 0F B4 10 00 01 00 04 08 76 30 30 31 30 34 00 00", device.requests[index].drop(6))
+        assertEquals("00 00 00 06 B4 03 00 01 00 08", device.requests[index + 1].drop(6))
+    }
+
+    @Test
+    fun missingSensorHasNoTemperature() {
+        device.variables["v00104"] = "9999.0"
+        assertNull(client.readState().outdoor)
+    }
+
+    @Test
+    fun retriesTwiceAfterCollision() {
+        device.collisions = 2
+        assertEquals(2, client.readState().level)
+    }
+
+    @Test
+    fun givesUpAfterThirdCollision() {
+        device.collisions = 3
+        assertThrows(HeliosException::class.java) { client.readState() }
+    }
+
+    @Test
+    fun rejectsValuesOutsideRange() {
+        device.variables["v00102"] = "7"
+        assertThrows(HeliosException::class.java) { client.readState() }
+    }
+
+    @Test
+    fun unknownBypassDoesNotHideOtherValues() {
+        device.variables.remove("v02119")
+        val state = client.readState()
+        assertNull(state.bypassOpen)
+        assertEquals(5.3, state.outdoor!!, 0.0)
+    }
+
+    @Test
+    fun settingLevelSwitchesToManualFirst() {
+        val state = client.setLevel(3)
+        assertEquals(listOf("v00101=1", "v00102=3"), device.writes)
+        assertTrue(state.manual)
+        assertEquals(3, state.level)
+    }
+
+    @Test
+    fun invalidLevelIsNeverSent() {
+        for (level in listOf(-1, 5)) {
+            assertThrows(IllegalArgumentException::class.java) { client.setLevel(level) }
+        }
+        assertEquals(emptyList<String>(), device.requests)
+    }
+
+    @Test
+    fun reportsActualStateWhenWriteIsIgnored() {
+        device.ignoreWrites = true
+        assertEquals(2, client.setLevel(4).level)
+    }
+
+    @Test
+    fun switchesModeAndParty() {
+        assertTrue(client.setManual(true).manual)
+        assertFalse(client.setManual(false).manual)
+        assertTrue(client.setParty(true).party)
+        assertEquals(listOf("v00101=1", "v00101=0", "v00094=1"), device.writes)
+    }
+
+    @Test
+    fun unreachableDeviceIsReported() {
+        device.close()
+        assertThrows(HeliosException::class.java) { client.readState() }
+    }
+}

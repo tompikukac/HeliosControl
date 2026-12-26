@@ -1,47 +1,49 @@
 package com.tompi.helioscontrol
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import com.tompi.helioscontrol.ui.HeliosScreen
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: HeliosViewModel by viewModels()
+
+    // Az engedélykérő ablak bezárása után az onResume frissít.
+    private val localNetworkPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Android 17-től a helyi hálózat eléréséhez is a felhasználó engedélye kell.
+        if (savedInstanceState == null && Build.VERSION.SDK_INT >= 37 &&
+            checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
         setContent {
             HeliosControlTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                HeliosScreen(
+                    ui = viewModel.ui,
+                    onRefresh = viewModel::refresh,
+                    onLevel = viewModel::setLevel,
+                    onManual = viewModel::setManual,
+                    onParty = viewModel::setParty,
+                    onAddress = viewModel::saveAddress,
+                )
             }
         }
     }
-}
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    HeliosControlTheme {
-        Greeting("Android")
+    override fun onResume() {
+        super.onResume()
+        viewModel.refresh()
     }
 }
