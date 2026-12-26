@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
                 HeliosScreen(
                     ui = viewModel.ui,
                     onRefresh = viewModel::refresh,
+                    onRefreshTemperatures = viewModel::refreshTemperatures,
                     onLevel = viewModel::setLevel,
                     onManual = viewModel::setManual,
                     onParty = viewModel::setParty,

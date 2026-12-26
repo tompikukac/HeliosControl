@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +49,8 @@ import com.tompi.helioscontrol.Address
 import com.tompi.helioscontrol.R
 import com.tompi.helioscontrol.UiState
 import com.tompi.helioscontrol.helios.HeliosClient
-import com.tompi.helioscontrol.helios.HeliosState
+import com.tompi.helioscontrol.helios.HeliosStatus
+import com.tompi.helioscontrol.helios.Temperatures
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
 import java.util.Locale
 
@@ -55,6 +59,7 @@ import java.util.Locale
 fun HeliosScreen(
     ui: UiState,
     onRefresh: () -> Unit,
+    onRefreshTemperatures: () -> Unit,
     onLevel: (Int) -> Unit,
     onManual: (Boolean) -> Unit,
     onParty: (Boolean) -> Unit,
@@ -105,9 +110,16 @@ fun HeliosScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ui.message?.let { WarningCard(it) }
-                val errorCode = ui.helios?.errorCode ?: 0
+                val errorCode = ui.status?.errorCode ?: 0
                 if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
-                HeliosContent(ui.helios.takeUnless { ui.busy }, loading = ui.busy, onLevel, onManual, onParty)
+                val status = ui.status.takeUnless { ui.statusLoading }
+                ControlSections(status, ui.statusLoading, onLevel, onManual, onParty)
+                TemperatureSection(
+                    ui.temperatures.takeUnless { ui.temperaturesLoading },
+                    ui.temperaturesLoading,
+                    onRefreshTemperatures,
+                )
+                StatusSection(status, ui.statusLoading)
             }
         }
     }
@@ -115,8 +127,8 @@ fun HeliosScreen(
 
 /** A váz mindig látszik; [state] null, amíg nincs érvényes adat (töltéskor vagy hiba után). */
 @Composable
-private fun HeliosContent(
-    state: HeliosState?,
+private fun ControlSections(
+    state: HeliosStatus?,
     loading: Boolean,
     onLevel: (Int) -> Unit,
     onManual: (Boolean) -> Unit,
@@ -164,14 +176,32 @@ private fun HeliosContent(
             )
         }
     }
+}
 
-    Section("Hőmérsékletek") {
+@Composable
+private fun TemperatureSection(state: Temperatures?, loading: Boolean, onRefresh: () -> Unit) {
+    Section(
+        title = "Hőmérsékletek",
+        action = {
+            // A gomb nagyobb a címsornál, de nem növeli meg a kártyát; az ikon a jobb szélhez igazodik.
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.height(24.dp).offset(x = 12.dp).requiredSize(48.dp),
+                enabled = !loading,
+            ) {
+                Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Hőmérsékletek frissítése")
+            }
+        },
+    ) {
         ValueRow("Külső levegő", state?.let { temperature(it.outdoor) }, loading)
         ValueRow("Befújt levegő", state?.let { temperature(it.supply) }, loading)
         ValueRow("Elszívott levegő", state?.let { temperature(it.extract) }, loading)
         ValueRow("Kidobott levegő", state?.let { temperature(it.exhaust) }, loading)
     }
+}
 
+@Composable
+private fun StatusSection(state: HeliosStatus?, loading: Boolean) {
     Section("Állapot") {
         ValueRow(
             "Bypass",
@@ -189,10 +219,17 @@ private fun HeliosContent(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(
+    title: String,
+    action: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                action()
+            }
             content()
         }
     }
@@ -259,12 +296,13 @@ private fun HeliosScreenPreview() {
         HeliosScreen(
             ui = UiState(
                 address = Address.DEFAULT,
-                helios = HeliosState(
-                    manual = false, level = 2, outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0,
-                    party = false, partyRemainingMinutes = 0, quiet = false, errorCode = 0, bypassOpen = false,
+                status = HeliosStatus(
+                    manual = false, level = 2, party = false, partyRemainingMinutes = 0,
+                    quiet = false, errorCode = 0, bypassOpen = false,
                 ),
+                temperatures = Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0),
             ),
-            onRefresh = {}, onLevel = {}, onManual = {}, onParty = {}, onAddress = {},
+            onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onManual = {}, onParty = {}, onAddress = {},
         )
     }
 }

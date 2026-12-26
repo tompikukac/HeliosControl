@@ -35,26 +35,33 @@ class HeliosClient(
     private val timeoutMs: Int = 4_000,
     private val retryDelayMs: Long = 250,
 ) {
-    fun readState(): HeliosState = session { readState() }
+    /** Mindent egyetlen kapcsolaton olvas. */
+    fun readAll(): HeliosReading = session {
+        // A hőmérséklet az első, mert az állapot végén a bypass olvasása megszakíthatja a kapcsolatot.
+        val temperatures = readTemperatures()
+        HeliosReading(readStatus(), temperatures)
+    }
+
+    fun readTemperatures(): Temperatures = session { readTemperatures() }
 
     /** Kézi módba vált, beállítja a fokozatot, és a visszaolvasott állapotot adja. */
-    fun setLevel(level: Int): HeliosState {
+    fun setLevel(level: Int): HeliosStatus {
         require(level in LEVELS) { "A fokozat csak 0 és 4 közötti lehet: $level" }
         return session {
             write(Variable.MODE, 1)
             write(Variable.LEVEL, level)
-            readStateUntil { it.manual && it.level == level }
+            readStatusUntil { it.manual && it.level == level }
         }
     }
 
-    fun setManual(manual: Boolean): HeliosState = session {
+    fun setManual(manual: Boolean): HeliosStatus = session {
         write(Variable.MODE, if (manual) 1 else 0)
-        readStateUntil { it.manual == manual }
+        readStatusUntil { it.manual == manual }
     }
 
-    fun setParty(on: Boolean): HeliosState = session {
+    fun setParty(on: Boolean): HeliosStatus = session {
         write(Variable.PARTY, if (on) 1 else 0)
-        readStateUntil { it.party == on }
+        readStatusUntil { it.party == on }
     }
 
     private fun <T> session(block: Session.() -> T): T =
@@ -77,20 +84,23 @@ class HeliosClient(
         private var transaction = 0
 
         /** A készülék kis késéssel is átveheti az írást, ezért eltéréskor egyszer újraolvas. */
-        fun readStateUntil(accepted: (HeliosState) -> Boolean): HeliosState {
-            val state = readState()
-            if (accepted(state)) return state
+        fun readStatusUntil(accepted: (HeliosStatus) -> Boolean): HeliosStatus {
+            val status = readStatus()
+            if (accepted(status)) return status
             Thread.sleep(retryDelayMs)
-            return readState()
+            return readStatus()
         }
 
-        fun readState() = HeliosState(
-            manual = readFlag(Variable.MODE),
-            level = readInt(Variable.LEVEL, LEVELS),
+        fun readTemperatures() = Temperatures(
             outdoor = readTemperature(Variable.OUTDOOR),
             supply = readTemperature(Variable.SUPPLY),
             extract = readTemperature(Variable.EXTRACT),
             exhaust = readTemperature(Variable.EXHAUST),
+        )
+
+        fun readStatus() = HeliosStatus(
+            manual = readFlag(Variable.MODE),
+            level = readInt(Variable.LEVEL, LEVELS),
             party = readFlag(Variable.PARTY),
             partyRemainingMinutes = readInt(Variable.PARTY_REMAINING, 0..999),
             quiet = readFlag(Variable.QUIET),

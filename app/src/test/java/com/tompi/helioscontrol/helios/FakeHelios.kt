@@ -18,6 +18,9 @@ class FakeHelios : AutoCloseable {
     val requests = mutableListOf<String>()
     val writes = mutableListOf<String>()
 
+    /** A lekérdezett változók nevei, sorrendben. */
+    val names = mutableListOf<String>()
+
     /** Ennyi olvasásnál válaszol egy másik kliens változójával. */
     var collisions = 0
     var ignoreWrites = false
@@ -57,6 +60,8 @@ class FakeHelios : AutoCloseable {
             if ('=' in buffer) {
                 writes += buffer
                 if (!ignoreWrites) variables[buffer.substringBefore('=')] = buffer.substringAfter('=')
+            } else {
+                names += buffer
             }
             return pdu.copyOf(5)
         }

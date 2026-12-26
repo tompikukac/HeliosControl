@@ -10,21 +10,31 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.HeliosException
-import com.tompi.helioscontrol.helios.HeliosState
+import com.tompi.helioscontrol.helios.HeliosReading
+import com.tompi.helioscontrol.helios.HeliosStatus
+import com.tompi.helioscontrol.helios.Temperatures
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class UiState(
     val address: Address,
-    /** Az utolsó sikeres olvasás; hiba után null, hogy régi érték ne látszódjon. */
-    val helios: HeliosState? = null,
-    val busy: Boolean = false,
+    /** Az utolsó sikeres olvasás; hiba után mindkettő null, hogy régi érték ne látszódjon. */
+    val status: HeliosStatus? = null,
+    val temperatures: Temperatures? = null,
+    val statusLoading: Boolean = false,
+    val temperaturesLoading: Boolean = false,
     val message: String? = null,
 )
 
 class HeliosViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    /** A készülékben egyetlen közös puffer van, ezért egyszerre csak egy művelet beszélhet vele. */
+    private val device = Mutex()
 
     var ui by mutableStateOf(
         UiState(preferences.getString(KEY_ADDRESS, null)?.let(Address::parse) ?: Address.DEFAULT)
@@ -33,46 +43,74 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveAddress(address: Address) {
         preferences.edit { putString(KEY_ADDRESS, address.toString()) }
-        ui = UiState(address = address, busy = ui.busy)
+        // A régi címről még úton lévő válaszok már nem érdekesek.
+        viewModelScope.coroutineContext.cancelChildren()
+        ui = UiState(address)
         refresh()
     }
 
-    fun refresh() = run({ true }) { readState() }
+    fun refresh() = run(status = true, temperatures = true) { readAll() }
 
-    fun setLevel(level: Int) = run({ it.manual && it.level == level }) { setLevel(level) }
+    fun refreshTemperatures() {
+        if (ui.status == null) {
+            // Hiba után az állapot is hiányzik: ha a készülék újra elérhető, az is töltődjön be.
+            refresh()
+        } else {
+            run(temperatures = true) { HeliosReading(temperatures = readTemperatures()) }
+        }
+    }
 
-    fun setManual(manual: Boolean) = run({ it.manual == manual }) { setManual(manual) }
+    fun setLevel(level: Int) = change({ it.manual && it.level == level }) { setLevel(level) }
 
-    fun setParty(on: Boolean) = run({ it.party == on }) { setParty(on) }
+    fun setManual(manual: Boolean) = change({ it.manual == manual }) { setManual(manual) }
 
-    /** Egyszerre egy művelet fut. Az [accepted] azt nézi, hogy a készülék átvette-e a beállítást. */
-    private fun run(accepted: (HeliosState) -> Boolean, action: HeliosClient.() -> HeliosState) {
-        if (ui.busy) return
+    fun setParty(on: Boolean) = change({ it.party == on }) { setParty(on) }
+
+    /** Beállítás; az [accepted] azt nézi, hogy a készülék tényleg átvette-e. */
+    private fun change(accepted: (HeliosStatus) -> Boolean, action: HeliosClient.() -> HeliosStatus) =
+        run(status = true, accepted = accepted) { HeliosReading(status = action()) }
+
+    /** A [status] és a [temperatures] azt jelzi, melyik adatot olvassa újra az [action]. */
+    private fun run(
+        status: Boolean = false,
+        temperatures: Boolean = false,
+        accepted: (HeliosStatus) -> Boolean = { true },
+        action: HeliosClient.() -> HeliosReading,
+    ) {
+        if (status && ui.statusLoading || temperatures && ui.temperaturesLoading) return
         val address = ui.address
-        ui = ui.copy(busy = true, message = null)
+        ui = ui.copy(
+            statusLoading = ui.statusLoading || status,
+            temperaturesLoading = ui.temperaturesLoading || temperatures,
+            message = null,
+        )
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    Result.success(HeliosClient(address.host, address.port).action())
-                } catch (e: HeliosException) {
-                    Result.failure(e)
+            val result = device.withLock {
+                withContext(Dispatchers.IO) {
+                    try {
+                        Result.success(HeliosClient(address.host, address.port).action())
+                    } catch (e: HeliosException) {
+                        Result.failure(e)
+                    }
                 }
             }
-            if (ui.address != address) {
-                // Közben új címet mentettek: a régi válasza már nem érdekes.
-                ui = ui.copy(busy = false)
-                refresh()
-                return@launch
-            }
-            val state = result.getOrNull()
-            ui = ui.copy(
-                helios = state,
-                busy = false,
-                message = when {
-                    state == null -> result.exceptionOrNull()?.message
-                    !accepted(state) -> "A készülék nem vette át a beállítást"
-                    else -> null
+            val done = ui.copy(
+                statusLoading = ui.statusLoading && !status,
+                temperaturesLoading = ui.temperaturesLoading && !temperatures,
+            )
+            ui = result.fold(
+                onSuccess = { reading ->
+                    done.copy(
+                        status = reading.status ?: done.status,
+                        temperatures = reading.temperatures ?: done.temperatures,
+                        message = if (reading.status?.let(accepted) == false) {
+                            "A készülék nem vette át a beállítást"
+                        } else {
+                            done.message
+                        },
+                    )
                 },
+                onFailure = { done.copy(status = null, temperatures = null, message = it.message) },
             )
         }
     }

@@ -17,18 +17,21 @@ class HeliosClientTest {
 
     @Test
     fun readsWholeStateWithoutWriting() {
-        val expected = HeliosState(
-            manual = false, level = 2, outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = -1.5,
-            party = false, partyRemainingMinutes = 0, quiet = false, errorCode = 0, bypassOpen = false,
+        val expected = HeliosReading(
+            HeliosStatus(
+                manual = false, level = 2, party = false, partyRemainingMinutes = 0,
+                quiet = false, errorCode = 0, bypassOpen = false,
+            ),
+            Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = -1.5),
         )
-        assertEquals(expected, client.readState())
+        assertEquals(expected, client.readAll())
         assertEquals(emptyList<String>(), device.writes)
     }
 
     /** A bájtok a valódi készülékhez leírt v00104-példával egyeznek (a tranzakciószám kivételével). */
     @Test
     fun framesMatchDocumentedExample() {
-        client.readState()
+        client.readAll()
         val index = device.requests.indexOfFirst { "76 30 30 31 30 34" in it }
         assertEquals("00 00 00 0F B4 10 00 01 00 04 08 76 30 30 31 30 34 00 00", device.requests[index].drop(6))
         assertEquals("00 00 00 06 B4 03 00 01 00 08", device.requests[index + 1].drop(6))
@@ -37,33 +40,34 @@ class HeliosClientTest {
     @Test
     fun missingSensorHasNoTemperature() {
         device.variables["v00104"] = "9999.0"
-        assertNull(client.readState().outdoor)
+        assertNull(client.readTemperatures().outdoor)
     }
 
     @Test
     fun retriesTwiceAfterCollision() {
         device.collisions = 2
-        assertEquals(2, client.readState().level)
+        assertEquals(2, client.readAll().status!!.level)
     }
 
     @Test
     fun givesUpAfterThirdCollision() {
         device.collisions = 3
-        assertThrows(HeliosException::class.java) { client.readState() }
+        assertThrows(HeliosException::class.java) { client.readAll() }
     }
 
     @Test
     fun rejectsValuesOutsideRange() {
         device.variables["v00102"] = "7"
-        assertThrows(HeliosException::class.java) { client.readState() }
+        assertThrows(HeliosException::class.java) { client.readAll() }
     }
 
     @Test
     fun unknownBypassDoesNotHideOtherValues() {
         device.variables.remove("v02119")
-        val state = client.readState()
-        assertNull(state.bypassOpen)
-        assertEquals(5.3, state.outdoor!!, 0.0)
+        val reading = client.readAll()
+        assertNull(reading.status!!.bypassOpen)
+        assertEquals(2, reading.status.level)
+        assertEquals(5.3, reading.temperatures!!.outdoor!!, 0.0)
     }
 
     @Test
@@ -72,6 +76,16 @@ class HeliosClientTest {
         assertEquals(listOf("v00101=1", "v00102=3"), device.writes)
         assertTrue(state.manual)
         assertEquals(3, state.level)
+    }
+
+    @Test
+    fun temperaturesAreReadSeparately() {
+        client.readTemperatures()
+        assertEquals(listOf("v00104", "v00105", "v00107", "v00106"), device.names)
+
+        device.names.clear()
+        client.setLevel(3)
+        assertEquals(emptyList<String>(), device.names.filter { it in "v00104".."v00107" })
     }
 
     @Test
@@ -99,6 +113,6 @@ class HeliosClientTest {
     @Test
     fun unreachableDeviceIsReported() {
         device.close()
-        assertThrows(HeliosException::class.java) { client.readState() }
+        assertThrows(HeliosException::class.java) { client.readAll() }
     }
 }
