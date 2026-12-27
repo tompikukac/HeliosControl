@@ -1,65 +1,67 @@
 # Helios
 
-Android-app Helios KWL hővisszanyerős szellőztetők vezérléséhez, easyControls 2.x vezérlővel.
+**English** | [Magyar](README.hu.md)
 
-Az app közvetlenül a készülékkel beszél az otthoni hálózaton, Modbus TCP-n. Nincs hozzá szükség felhőre, regisztrációra vagy külön szerverre.
+Android app for controlling Helios KWL heat recovery ventilation units with an easyControls 2.x controller.
+
+The app talks directly to the unit over your home network, using Modbus TCP. It needs no cloud service, registration or separate server.
 
 <p>
-  <img src="docs/alaphelyzet.png" width="250" alt="Kezdőképernyő: fokozat, hőmérsékletek, szűrő, bypass">
-  <img src="docs/booster-inditas.png" width="250" alt="Booster indítása: fokozat és időtartam">
-  <img src="docs/booster-fut.png" width="250" alt="Futó booster: hátralévő idő és leállítás">
+  <img src="docs/alaphelyzet.png" width="250" alt="Main screen: fan level, temperatures, filter, bypass">
+  <img src="docs/booster-inditas.png" width="250" alt="Starting the booster: level and duration">
+  <img src="docs/booster-fut.png" width="250" alt="Booster running: time remaining and stop button">
 </p>
 
-*A képek szimulált készülék adataival készültek.*
+*The screenshots show the Hungarian version with data from a simulated unit.*
 
-## Mit tud?
+## Features
 
-- **Fokozat:** 0–4 között állítható.
-- **Booster:** választott fokozaton, 5–180 percig fut, a hátralévő idő követhető, és bármikor leállítható.
-- **Hőmérsékletek:** külső, befújt, elszívott és kidobott levegő, valamint a számított hővisszanyerés.
-- **Szűrő:** a következő cseréig hátralévő napok, csere után nyugtázható.
-- **Bypass:** helyzet, időszak és hőfokhatárok.
-- **Hibák:** a készülék hibái szövegesen, törlési lehetőséggel.
-- **Állapot:** fordulatszám, előfűtő, üzemidő, firmware.
-- Magyar és angol nyelv, világos és sötét mód, a telefon beállítása szerint.
+- **Fan level:** can be set from 0 to 4.
+- **Booster:** runs at a chosen level for 5 to 180 minutes, shows the time remaining, and can be stopped at any time.
+- **Temperatures:** outdoor, supply, extract and exhaust air, plus the calculated heat recovery.
+- **Filter:** days left until the next change, which can be confirmed once done.
+- **Bypass:** state, period and temperature limits.
+- **Errors:** the unit's errors in plain text, with an option to clear them.
+- **Status:** fan speed, preheater, operating time, firmware.
+- English and Hungarian, light and dark mode, following the phone's settings.
 
-## Mi kell hozzá?
+## Requirements
 
-- Helios KWL készülék easyControls 2.x vezérlővel, bekapcsolt Modbus TCP-vel. Az app 2.27-es firmware-rel van kipróbálva.
-- Android 8.0 vagy újabb.
-- A telefon ugyanazon a hálózaton legyen, mint a szellőztető.
+- A Helios KWL unit with an easyControls 2.x controller and Modbus TCP enabled. The app has been tested with firmware 2.27.
+- Android 8.0 or later.
+- The phone must be on the same network as the ventilation unit.
 
-A készülék IP-címe az appban, a jobb felső fogaskeréknél állítható be. Az alapértelmezett cím `192.168.1.123`.
+Set the unit's IP address in the app, using the gear icon in the top right corner. The default address is `192.168.1.123`.
 
-## Biztonság
+## Safety
 
-- **Az 502-es portot ne nyisd ki az internet felé.** A Modbus nem kér jelszót, így bárki vezérelhetné a készüléket.
-- Az app szándékosan **nem írja a ventilátorok feszültségét** (`v00012`–`v00019`), és nincs benne gyári visszaállítás. Ezek elronthatják a beszabályozott légmennyiséget, ami nyílt égésterű készülék mellett szén-monoxid-veszélyt jelent.
+- **Do not expose port 502 to the internet.** Modbus does not ask for a password, so anyone could control the unit.
+- The app deliberately **does not write the fan voltages** (`v00012`–`v00019`) and has no factory reset. These could upset the balanced air flow, which is a carbon monoxide hazard where there is an open-flued appliance.
 
-## Fordítás
+## Building
 
-Android Studióban nyisd meg a projektet, vagy parancssorból:
+Open the project in Android Studio, or use the command line:
 
 ```sh
 ./gradlew :app:assembleDebug       # APK: app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest   # tesztek
-./gradlew :app:installDebug        # telepítés a csatlakoztatott telefonra
+./gradlew :app:testDebugUnitTest   # tests
+./gradlew :app:installDebug        # install on the connected phone
 ```
 
-A tesztek szimulált készülékkel futnak, valódi szellőztető nem kell hozzájuk.
+The tests run against a simulated unit, so no real ventilation unit is needed.
 
-## Felépítés
+## Structure
 
-Kotlin és Jetpack Compose, a forrás az `app/src/main/java/com/tompi/helioscontrol` mappában van.
+Kotlin and Jetpack Compose. The source is in `app/src/main/java/com/tompi/helioscontrol`.
 
-| Hely | Feladat |
+| Location | Purpose |
 |---|---|
-| `helios/` | Modbus-kliens és adattípusok, Android-függőség nélkül |
-| `HeliosViewModel.kt` | állapot és műveleti sor |
-| `ui/` | képernyők és színek |
+| `helios/` | Modbus client and data types, with no Android dependency |
+| `HeliosViewModel.kt` | state and operation queue |
+| `ui/` | screens and colours |
 
-A készülék a változókat szövegként, egyetlen közös pufferen át adja (például `v00104=5.3`). Ezért az app egyesével kérdez, minden válasznál ellenőrzi a változó nevét, és ütközéskor újrapróbálja. Ha egyszerre több program használja a készüléket, megjelenhet a „készülék foglalt” üzenet.
+The unit exchanges variables as text through a single shared buffer (for example `v00104=5.3`). The app therefore sends one query at a time, checks the variable name in every response, and retries after a collision. If several programs use the unit at once, the message "The unit is busy" may appear.
 
-## Jogi megjegyzés
+## Legal notice
 
-Magáncélú, nem hivatalos projekt. Nem áll kapcsolatban a Helios Ventilatoren céggel, a „Helios” név és az „easyControls” a jogtulajdonosáé. Használata saját felelősségre történik.
+This is a private, unofficial project. It is not affiliated with Helios Ventilatoren; the names "Helios" and "easyControls" belong to their respective owners. Use at your own risk.
