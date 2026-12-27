@@ -58,18 +58,15 @@
     <string name="level">Fan level</string>
     <string name="level_refresh">Refresh fan level</string>
     <string name="level_value">Level %1$d</string>
-    <string name="level_booster_note">The booster may override the fan level.</string>
     <string name="level_quiet_note">Quiet mode may override the fan level.</string>
     <string name="booster" translatable="false">Booster</string>
-    <string name="booster_refresh">Refresh booster</string>
-    <string name="booster_running">Running</string>
-    <string name="booster_remaining">%1$d min left</string>
+    <string name="booster_remaining">Time remaining</string>
     <string name="booster_level">Level</string>
     <string name="booster_level_value">Booster level %1$d</string>
     <string name="booster_duration">Duration</string>
     <string name="booster_duration_description">Booster duration</string>
     <string name="booster_start">Start</string>
-    <string name="booster_stop">Stop</string>
+    <string name="booster_stop">Stop booster</string>
     <string name="temperatures">Temperatures</string>
     <string name="temperatures_refresh">Refresh temperatures</string>
     <string name="temperature_outdoor">Outdoor air</string>

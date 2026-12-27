@@ -54,7 +54,6 @@ class MainActivity : ComponentActivity() {
                     ui = viewModel.ui,
                     onRefresh = viewModel::refresh,
                     onRefreshLevel = viewModel::refreshLevel,
-                    onRefreshBooster = viewModel::refreshBooster,
                     onRefreshTemperatures = viewModel::refreshTemperatures,
                     onRefreshFilter = viewModel::refreshFilter,
                     onRefreshBypass = viewModel::refreshBypass,

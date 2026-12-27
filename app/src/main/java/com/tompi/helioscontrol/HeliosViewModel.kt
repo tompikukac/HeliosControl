@@ -113,9 +113,11 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         loadStatus()
     }
 
-    fun refreshLevel() = refreshCard { reloadLevel() }
-
-    fun refreshBooster() = refreshCard { enqueue(boosterCard, urgent = true) { readBooster() } }
+    /** A fokozat és a booster egy kártyán van; a sürgős művelet a sor elejére kerül, így a fokozat lesz az első. */
+    fun refreshLevel() = refreshCard {
+        enqueue(boosterCard, urgent = true) { readBooster() }
+        reloadLevel()
+    }
 
     fun refreshTemperatures() = refreshCard { enqueue(temperaturesCard, urgent = true) { readTemperatures() } }
 

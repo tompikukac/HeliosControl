@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.tompi.helioscontrol.Address
 import com.tompi.helioscontrol.CardState
 import com.tompi.helioscontrol.R
@@ -93,7 +94,6 @@ fun HeliosScreen(
     ui: UiState,
     onRefresh: () -> Unit,
     onRefreshLevel: () -> Unit,
-    onRefreshBooster: () -> Unit,
     onRefreshTemperatures: () -> Unit,
     onRefreshFilter: () -> Unit,
     onRefreshBypass: () -> Unit,
@@ -160,8 +160,7 @@ fun HeliosScreen(
             ) {
                 ui.message?.let { WarningCard(if (it.argument == null) stringResource(it.text) else stringResource(it.text, it.argument)) }
                 DeviceWarnings(ui.errors.value, ui.status.value, ui.filter.value, ui.sdCardWarningHidden, onHideSdCardWarning)
-                LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
-                BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
+                LevelSection(ui.level, ui.booster, onLevel, onStartBooster, onStopBooster, onRefreshLevel)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
                 FilterSection(ui.filter, onRestartFilterTimer, onRefreshFilter)
                 BypassSection(ui.bypass, onRefreshBypass)
@@ -175,107 +174,118 @@ fun HeliosScreen(
 /** A kártyák váza mindig látszik; ez null, amíg nincs friss adat (töltéskor vagy hiba után). */
 private fun <T> CardState<T>.fresh(): T? = value.takeUnless { loading }
 
+/** A fokozat választója; amíg a booster fut, a helyén a booster állapota látszik. */
 @Composable
 private fun LevelSection(
-    card: CardState<LevelState>,
-    boosterRunning: Boolean,
+    levelCard: CardState<LevelState>,
+    boosterCard: CardState<Booster>,
     onLevel: (Int) -> Unit,
+    onStartBooster: (level: Int, minutes: Int) -> Unit,
+    onStopBooster: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    val state = card.fresh()
-    Section(stringResource(R.string.level), action = { RefreshButton(stringResource(R.string.level_refresh), card.loading, onRefresh) }) {
-        Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, state != null, onLevel) {
-            stringResource(R.string.level_value, it)
-        }
-        Value(
-            state?.let {
-                when {
-                    boosterRunning -> stringResource(R.string.level_booster_note)
-                    it.quiet -> stringResource(R.string.level_quiet_note)
-                    else -> ""
+    val loading = levelCard.loading || boosterCard.loading
+    val level = levelCard.fresh()
+    // Töltés közben is megmarad, hogy a kártya ne váltson alakot.
+    val booster = boosterCard.value
+    val running = booster?.running == true
+    val levels = HeliosClient.LEVELS.map { it to "$it" }
+
+    Section(
+        title = stringResource(R.string.level),
+        action = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (running) {
+                    SpinningFan()
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.booster), color = MaterialTheme.colorScheme.tertiary)
+                } else if (loading) {
+                    LinearProgressIndicator(Modifier.width(56.dp))
                 }
-            },
-            card.loading,
-            MaterialTheme.typography.bodyMedium,
-        )
+                RefreshButton(stringResource(R.string.level_refresh), loading, onRefresh)
+            }
+        },
+    ) {
+        if (running) {
+            RunningBooster(booster, boosterCard.loading, levels, onStopBooster)
+        } else {
+            // Amíg nem tudni, hogy fut-e a booster, a fokozat már látszik, de még nem állítható.
+            Choice(levels, level?.level, level != null && !boosterCard.loading, onLevel) {
+                stringResource(R.string.level_value, it)
+            }
+            if (level?.quiet == true) {
+                Text(stringResource(R.string.level_quiet_note), style = MaterialTheme.typography.bodyMedium)
+            }
+            var choosing by rememberSaveable { mutableStateOf(false) }
+            OutlinedButton(
+                onClick = { choosing = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = boosterCard.fresh() != null,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
+            ) { Text(stringResource(R.string.booster)) }
+            if (choosing && booster != null) {
+                BoosterDialog(
+                    booster = booster,
+                    onStart = { boosterLevel, minutes ->
+                        choosing = false
+                        onStartBooster(boosterLevel, minutes)
+                    },
+                    onDismiss = { choosing = false },
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun BoosterSection(
-    card: CardState<Booster>,
-    onStart: (Int, Int) -> Unit,
-    onStop: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val loading = card.loading
-    val state = card.fresh()
-    // Töltés közben is megmarad, hogy a kártya ne váltson alakot, és a beállítás ne vesszen el.
-    val last = card.value
-    if (last?.running == true) {
-        Section(
-            title = stringResource(R.string.booster),
-            action = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SpinningFan()
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.booster_running), color = MaterialTheme.colorScheme.tertiary)
-                    RefreshButton(stringResource(R.string.booster_refresh), loading, onRefresh)
-                }
-            },
-        ) {
-            TwoSided {
-                Value(
-                    state?.let { stringResource(R.string.booster_remaining, it.remainingMinutes) },
-                    loading,
-                    MaterialTheme.typography.titleMedium,
-                )
-                Value(
-                    state?.let { stringResource(R.string.level_value, it.level) },
-                    loading,
-                    MaterialTheme.typography.bodyLarge,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { if (last.minutes > 0) last.remainingMinutes.toFloat() / last.minutes else 0f },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(onClick = onStop, modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text(stringResource(R.string.booster_stop)) }
-        }
-        return
+private fun RunningBooster(booster: Booster, loading: Boolean, levels: List<Pair<Int, String>>, onStop: () -> Unit) {
+    Choice(levels, booster.level, enabled = false, onSelect = {}, muted = true) {
+        stringResource(R.string.booster_level_value, it)
     }
+    ValueRow(stringResource(R.string.booster_remaining), stringResource(R.string.minutes, booster.remainingMinutes), loading)
+    LinearProgressIndicator(
+        progress = { if (booster.minutes > 0) booster.remainingMinutes.toFloat() / booster.minutes else 0f },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = onStop, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
+        Text(stringResource(R.string.booster_stop))
+    }
+}
 
-    // Amit itt átállítanak, csak indításkor megy el; a készülékben tárolt értékről indul.
-    var level by rememberSaveable(last?.level) {
-        mutableStateOf(last?.level?.takeIf { it in HeliosClient.BOOSTER_LEVELS })
-    }
-    var minutes by rememberSaveable(last?.minutes) { mutableIntStateOf(boosterStep((last?.minutes ?: 0).toFloat())) }
+/** A készülékben tárolt értékekről indul; amit itt átállítanak, csak indításkor megy el. */
+@Composable
+private fun BoosterDialog(booster: Booster, onStart: (level: Int, minutes: Int) -> Unit, onDismiss: () -> Unit) {
+    var level by rememberSaveable { mutableStateOf(booster.level.takeIf { it in HeliosClient.BOOSTER_LEVELS }) }
+    var minutes by rememberSaveable { mutableIntStateOf(boosterStep(booster.minutes.toFloat())) }
     val range = HeliosClient.BOOSTER_MINUTES
-
     val duration = stringResource(R.string.minutes, minutes)
     val durationDescription = stringResource(R.string.booster_duration_description)
 
-    Section(stringResource(R.string.booster), action = { RefreshButton(stringResource(R.string.booster_refresh), loading, onRefresh) }) {
-        Text(stringResource(R.string.booster_level))
-        Choice(HeliosClient.BOOSTER_LEVELS.map { it to "$it" }, level.takeIf { state != null }, state != null, { level = it }) {
-            stringResource(R.string.booster_level_value, it)
+    Dialog(onDismissRequest = onDismiss) {
+        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.booster), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.booster_level), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Choice(HeliosClient.BOOSTER_LEVELS.map { it to "$it" }, level, enabled = true, onSelect = { level = it }) {
+                    stringResource(R.string.booster_level_value, it)
+                }
+                ValueRow(stringResource(R.string.booster_duration), duration, loading = false)
+                Slider(
+                    value = minutes.toFloat(),
+                    onValueChange = { minutes = boosterStep(it) },
+                    modifier = Modifier.semantics {
+                        contentDescription = durationDescription
+                        stateDescription = duration
+                    },
+                    valueRange = range.first.toFloat()..range.last.toFloat(),
+                )
+                Button(
+                    onClick = { level?.let { onStart(it, minutes) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = level != null,
+                ) { Text(stringResource(R.string.booster_start)) }
+            }
         }
-        ValueRow(stringResource(R.string.booster_duration), state?.let { duration }, loading)
-        Slider(
-            value = minutes.toFloat(),
-            onValueChange = { minutes = boosterStep(it) },
-            modifier = Modifier.semantics {
-                contentDescription = durationDescription
-                stateDescription = duration
-            },
-            enabled = state != null,
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-        )
-        Button(
-            onClick = { level?.let { onStart(it, minutes) } },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = state != null && level != null,
-        ) { Text(stringResource(R.string.booster_start)) }
     }
 }
 
@@ -496,6 +506,8 @@ private fun <T> Choice(
     selected: T?,
     enabled: Boolean,
     onSelect: (T) -> Unit,
+    /** A kiválasztott elem is szürke, hogy ne tűnjön kapcsolhatónak. */
+    muted: Boolean = false,
     description: @Composable (T) -> String,
 ) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -511,6 +523,10 @@ private fun <T> Choice(
                     activeContentColor = MaterialTheme.colorScheme.onPrimary,
                     inactiveContainerColor = Color.Transparent,
                     disabledInactiveContainerColor = Color.Transparent,
+                    disabledActiveContainerColor =
+                        if (muted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary,
+                    disabledActiveContentColor =
+                        if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
                 ),
                 icon = {},
                 modifier = Modifier.semantics { contentDescription = text },
@@ -662,7 +678,7 @@ private fun HeliosScreenPreview() {
                 temperatures = CardState(Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0)),
                 status = CardState(loading = true),
             ),
-            onRefresh = {}, onRefreshLevel = {}, onRefreshBooster = {}, onRefreshTemperatures = {}, onRefreshFilter = {},
+            onRefresh = {}, onRefreshLevel = {}, onRefreshTemperatures = {}, onRefreshFilter = {},
             onRestartFilterTimer = {}, onRefreshErrors = {}, onClearErrors = {}, onRefreshBypass = {}, onRefreshStatus = {}, onHideSdCardWarning = {},
             onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )
