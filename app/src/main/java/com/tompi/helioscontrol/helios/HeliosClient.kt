@@ -16,8 +16,10 @@ private enum class Variable(val id: String, val maxChars: Int) {
     SUPPLY("v00105", 7),
     EXHAUST("v00106", 7),
     EXTRACT("v00107", 7),
-    PARTY("v00094", 1),
-    PARTY_REMAINING("v00093", 3),
+    BOOSTER("v00094", 1),
+    BOOSTER_LEVEL("v00092", 1),
+    BOOSTER_MINUTES("v00091", 3),
+    BOOSTER_REMAINING("v00093", 3),
     QUIET("v00099", 1),
     ERROR_CODE("v01123", 10),
     BYPASS("v02119", 1),
@@ -44,6 +46,8 @@ class HeliosClient(
 
     fun readTemperatures(): Temperatures = session { readTemperatures() }
 
+    fun readStatus(): HeliosStatus = session { readStatus() }
+
     /** Kézi módba vált, beállítja a fokozatot, és a visszaolvasott állapotot adja. */
     fun setLevel(level: Int): HeliosStatus {
         require(level in LEVELS) { "A fokozat csak 0 és 4 közötti lehet: $level" }
@@ -54,9 +58,21 @@ class HeliosClient(
         }
     }
 
-    fun setParty(on: Boolean): HeliosStatus = session {
-        write(Variable.PARTY, if (on) 1 else 0)
-        readStatusUntil { it.party == on }
+    /** Beállítja a booster fokozatát és idejét, majd elindítja. */
+    fun startBooster(level: Int, minutes: Int): HeliosStatus {
+        require(level in BOOSTER_LEVELS) { "A booster fokozata csak 1 és 4 közötti lehet: $level" }
+        require(minutes in BOOSTER_MINUTES) { "A booster ideje csak 5 és 180 perc közötti lehet: $minutes" }
+        return session {
+            write(Variable.BOOSTER_LEVEL, level)
+            write(Variable.BOOSTER_MINUTES, minutes)
+            write(Variable.BOOSTER, 1)
+            readStatusUntil { it.booster.running && it.booster.level == level && it.booster.minutes == minutes }
+        }
+    }
+
+    fun stopBooster(): HeliosStatus = session {
+        write(Variable.BOOSTER, 0)
+        readStatusUntil { !it.booster.running }
     }
 
     private fun <T> session(block: Session.() -> T): T =
@@ -96,8 +112,12 @@ class HeliosClient(
         fun readStatus() = HeliosStatus(
             manual = readFlag(Variable.MODE),
             level = readInt(Variable.LEVEL, LEVELS),
-            party = readFlag(Variable.PARTY),
-            partyRemainingMinutes = readInt(Variable.PARTY_REMAINING, 0..999),
+            booster = Booster(
+                running = readFlag(Variable.BOOSTER),
+                remainingMinutes = readInt(Variable.BOOSTER_REMAINING, 0..999),
+                level = readInt(Variable.BOOSTER_LEVEL, LEVELS),
+                minutes = readInt(Variable.BOOSTER_MINUTES, 0..999),
+            ),
             quiet = readFlag(Variable.QUIET),
             errorCode = read(Variable.ERROR_CODE).let { it.toLongOrNull() ?: invalid(Variable.ERROR_CODE, it) },
             // A v02119 nincs benne a hivatalos leírásban: ha a készülék hibát ad rá, vagy nem válaszol,
@@ -187,6 +207,8 @@ class HeliosClient(
     companion object {
         const val DEFAULT_PORT = 502
         val LEVELS = 0..4
+        val BOOSTER_LEVELS = 1..4
+        val BOOSTER_MINUTES = 5..180
 
         private const val UNIT_ID = 180.toByte()
         private const val START_ADDRESS: Byte = 1

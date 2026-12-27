@@ -13,6 +13,7 @@ class FakeHelios : AutoCloseable {
     val variables = mutableMapOf(
         "v00101" to "0", "v00102" to "2", "v00104" to "5.3", "v00105" to "18.9",
         "v00106" to "-1.5", "v00107" to "21.4", "v00094" to "0", "v00093" to "0",
+        "v00091" to "100", "v00092" to "4",
         "v00099" to "0", "v01123" to "0", "v02119" to "0",
     )
     val requests = mutableListOf<String>()

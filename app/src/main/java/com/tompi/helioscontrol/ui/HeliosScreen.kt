@@ -22,17 +22,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,17 +44,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tompi.helioscontrol.Address
 import com.tompi.helioscontrol.R
 import com.tompi.helioscontrol.UiState
+import com.tompi.helioscontrol.helios.Booster
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.HeliosStatus
 import com.tompi.helioscontrol.helios.Temperatures
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +66,8 @@ fun HeliosScreen(
     onRefresh: () -> Unit,
     onRefreshTemperatures: () -> Unit,
     onLevel: (Int) -> Unit,
-    onParty: (Boolean) -> Unit,
+    onStartBooster: (level: Int, minutes: Int) -> Unit,
+    onStopBooster: () -> Unit,
     onAddress: (Address) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -112,7 +118,8 @@ fun HeliosScreen(
                 val errorCode = ui.status?.errorCode ?: 0
                 if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
                 val status = ui.status.takeUnless { ui.statusLoading }
-                ControlSections(status, ui.statusLoading, onLevel, onParty)
+                LevelSection(status, ui.statusLoading, onLevel)
+                BoosterSection(ui.status?.booster, ui.statusLoading, onStartBooster, onStopBooster)
                 TemperatureSection(
                     ui.temperatures.takeUnless { ui.temperaturesLoading },
                     ui.temperaturesLoading,
@@ -126,20 +133,13 @@ fun HeliosScreen(
 
 /** A váz mindig látszik; [state] null, amíg nincs érvényes adat (töltéskor vagy hiba után). */
 @Composable
-private fun ControlSections(
-    state: HeliosStatus?,
-    loading: Boolean,
-    onLevel: (Int) -> Unit,
-    onParty: (Boolean) -> Unit,
-) {
-    val enabled = state != null
-
+private fun LevelSection(state: HeliosStatus?, loading: Boolean, onLevel: (Int) -> Unit) {
     Section("Fokozat") {
-        Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, enabled, onLevel) { "$it. fokozat" }
+        Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, state != null, onLevel) { "$it. fokozat" }
         Value(
             state?.let {
                 when {
-                    it.party -> "A party mód felülírhatja a fokozatot."
+                    it.booster.running -> "A booster felülírhatja a fokozatot."
                     it.quiet -> "A csendes mód felülírhatja a fokozatot."
                     else -> ""
                 }
@@ -148,23 +148,61 @@ private fun ControlSections(
             MaterialTheme.typography.bodyMedium,
         )
     }
+}
 
-    Section("Party mód") {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Value(
-                state?.let { if (it.party) "Még ${it.partyRemainingMinutes} perc" else "Kikapcsolva" },
-                loading,
-                MaterialTheme.typography.bodyLarge,
+/** A [last] töltés közben is megmarad, hogy a kártya ne váltson alakot, és a beállítás ne vesszen el. */
+@Composable
+private fun BoosterSection(last: Booster?, loading: Boolean, onStart: (Int, Int) -> Unit, onStop: () -> Unit) {
+    val state = last.takeUnless { loading }
+    if (last?.running == true) {
+        Section("Booster", action = { Text("Fut", color = MaterialTheme.colorScheme.primary) }) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Value(state?.let { "Még ${it.remainingMinutes} perc" }, loading, MaterialTheme.typography.titleMedium)
+                Value(state?.let { "${it.level}. fokozat" }, loading, MaterialTheme.typography.bodyLarge)
+            }
+            LinearProgressIndicator(
+                progress = { if (last.minutes > 0) last.remainingMinutes.toFloat() / last.minutes else 0f },
+                modifier = Modifier.fillMaxWidth(),
             )
-            Switch(
-                checked = state?.party == true,
-                onCheckedChange = onParty,
-                enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = "Party mód" },
-            )
+            Button(onClick = onStop, modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text("Leállítás") }
         }
+        return
+    }
+
+    // Amit itt átállítanak, csak indításkor megy el; a készülékben tárolt értékről indul.
+    var level by rememberSaveable(last?.level) {
+        mutableStateOf(last?.level?.takeIf { it in HeliosClient.BOOSTER_LEVELS })
+    }
+    var minutes by rememberSaveable(last?.minutes) { mutableIntStateOf(boosterStep((last?.minutes ?: 0).toFloat())) }
+    val range = HeliosClient.BOOSTER_MINUTES
+
+    Section("Booster") {
+        Text("Fokozat")
+        Choice(HeliosClient.BOOSTER_LEVELS.map { it to "$it" }, level.takeIf { state != null }, state != null, { level = it }) {
+            "Booster $it. fokozat"
+        }
+        ValueRow("Időtartam", state?.let { "$minutes perc" }, loading)
+        Slider(
+            value = minutes.toFloat(),
+            onValueChange = { minutes = boosterStep(it) },
+            modifier = Modifier.semantics {
+                contentDescription = "Booster időtartama"
+                stateDescription = "$minutes perc"
+            },
+            enabled = state != null,
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+        )
+        Button(
+            onClick = { level?.let { onStart(it, minutes) } },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = state != null && level != null,
+        ) { Text("Indítás") }
     }
 }
+
+/** 5 perces lépésekre kerekít, a megengedett tartományon belül. */
+private fun boosterStep(minutes: Float): Int =
+    ((minutes / 5).roundToInt() * 5).coerceIn(HeliosClient.BOOSTER_MINUTES)
 
 @Composable
 private fun TemperatureSection(state: Temperatures?, loading: Boolean, onRefresh: () -> Unit) {
@@ -285,12 +323,12 @@ private fun HeliosScreenPreview() {
             ui = UiState(
                 address = Address.DEFAULT,
                 status = HeliosStatus(
-                    manual = false, level = 2, party = false, partyRemainingMinutes = 0,
+                    manual = false, level = 2, booster = Booster(running = false, remainingMinutes = 0, level = 4, minutes = 100),
                     quiet = false, errorCode = 0, bypassOpen = false,
                 ),
                 temperatures = Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0),
             ),
-            onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onParty = {}, onAddress = {},
+            onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )
     }
 }

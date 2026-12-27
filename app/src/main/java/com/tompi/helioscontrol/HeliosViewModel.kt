@@ -62,13 +62,23 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setLevel(level: Int) = change({ it.manual && it.level == level }) { setLevel(level) }
 
-    fun setParty(on: Boolean) = change({ it.party == on }) { setParty(on) }
+    fun startBooster(level: Int, minutes: Int) =
+        change({ it.booster.running && it.booster.level == level && it.booster.minutes == minutes }) {
+            startBooster(level, minutes)
+        }
+
+    fun stopBooster() = change({ !it.booster.running }) { stopBooster() }
+
+    /** Frissítés a háttérben, töltésjelzés nélkül. */
+    fun pollStatus() {
+        if (!ui.statusLoading) run { HeliosReading(status = readStatus()) }
+    }
 
     /** Beállítás; az [accepted] azt nézi, hogy a készülék tényleg átvette-e. */
     private fun change(accepted: (HeliosStatus) -> Boolean, action: HeliosClient.() -> HeliosStatus) =
         run(status = true, accepted = accepted) { HeliosReading(status = action()) }
 
-    /** A [status] és a [temperatures] azt jelzi, melyik adatot olvassa újra az [action]. */
+    /** A [status] és a [temperatures] azt jelzi, melyik adat helyén látszódjon töltés az [action] alatt. */
     private fun run(
         status: Boolean = false,
         temperatures: Boolean = false,

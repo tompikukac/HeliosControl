@@ -9,8 +9,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.tompi.helioscontrol.ui.HeliosScreen
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel: HeliosViewModel by viewModels()
@@ -28,6 +35,16 @@ class MainActivity : ComponentActivity() {
         ) {
             localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                snapshotFlow { viewModel.ui.status?.booster?.running == true }.collectLatest { running ->
+                    while (running) {
+                        delay(BOOSTER_POLL_MS)
+                        viewModel.pollStatus()
+                    }
+                }
+            }
+        }
         setContent {
             HeliosControlTheme {
                 HeliosScreen(
@@ -35,7 +52,8 @@ class MainActivity : ComponentActivity() {
                     onRefresh = viewModel::refresh,
                     onRefreshTemperatures = viewModel::refreshTemperatures,
                     onLevel = viewModel::setLevel,
-                    onParty = viewModel::setParty,
+                    onStartBooster = viewModel::startBooster,
+                    onStopBooster = viewModel::stopBooster,
                     onAddress = viewModel::saveAddress,
                 )
             }
@@ -45,5 +63,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refresh()
+    }
+
+    private companion object {
+        const val BOOSTER_POLL_MS = 60_000L
     }
 }

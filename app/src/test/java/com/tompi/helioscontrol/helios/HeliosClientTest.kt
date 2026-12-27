@@ -19,7 +19,7 @@ class HeliosClientTest {
     fun readsWholeStateWithoutWriting() {
         val expected = HeliosReading(
             HeliosStatus(
-                manual = false, level = 2, party = false, partyRemainingMinutes = 0,
+                manual = false, level = 2, booster = Booster(running = false, remainingMinutes = 0, level = 4, minutes = 100),
                 quiet = false, errorCode = 0, bypassOpen = false,
             ),
             Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = -1.5),
@@ -103,10 +103,24 @@ class HeliosClientTest {
     }
 
     @Test
-    fun switchesParty() {
-        assertTrue(client.setParty(true).party)
-        assertFalse(client.setParty(false).party)
-        assertEquals(listOf("v00094=1", "v00094=0"), device.writes)
+    fun boosterIsConfiguredBeforeStart() {
+        val booster = client.startBooster(level = 3, minutes = 45).booster
+        assertTrue(booster.running)
+        assertEquals(3, booster.level)
+        assertEquals(45, booster.minutes)
+        assertEquals(listOf("v00092=3", "v00091=45", "v00094=1"), device.writes)
+
+        device.writes.clear()
+        assertFalse(client.stopBooster().booster.running)
+        assertEquals(listOf("v00094=0"), device.writes)
+    }
+
+    @Test
+    fun invalidBoosterIsNeverSent() {
+        for ((level, minutes) in listOf(0 to 60, 5 to 60, 3 to 4, 3 to 181)) {
+            assertThrows(IllegalArgumentException::class.java) { client.startBooster(level, minutes) }
+        }
+        assertEquals(emptyList<String>(), device.requests)
     }
 
     @Test
