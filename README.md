@@ -7,12 +7,12 @@ Android app for controlling Helios KWL heat recovery ventilation units with an e
 The app talks directly to the unit over your home network, using Modbus TCP. It needs no cloud service, registration or separate server.
 
 <p>
-  <img src="docs/alaphelyzet.png" width="250" alt="Main screen: fan level, temperatures, filter, bypass">
-  <img src="docs/booster-inditas.png" width="250" alt="Starting the booster: level and duration">
-  <img src="docs/booster-fut.png" width="250" alt="Booster running: time remaining and stop button">
+  <img src="docs/main.png" width="250" alt="Main screen: fan level, temperatures, filter, bypass">
+  <img src="docs/booster-start.png" width="250" alt="Starting the booster: level and duration">
+  <img src="docs/booster-running.png" width="250" alt="Booster running: time remaining and stop button">
 </p>
 
-*The screenshots show the Hungarian version with data from a simulated unit.*
+*The screenshots show data from a simulated unit.*
 
 ## Features
 
