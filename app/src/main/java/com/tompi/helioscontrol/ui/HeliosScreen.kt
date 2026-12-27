@@ -2,6 +2,11 @@ package com.tompi.helioscontrol.ui
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -103,7 +111,13 @@ fun HeliosScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.main_title)) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_house_fan), contentDescription = null, Modifier.size(28.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.main_title))
+                    }
+                },
                 colors = headerColors(),
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
@@ -188,6 +202,8 @@ private fun BoosterSection(
             title = stringResource(R.string.booster),
             action = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    SpinningFan()
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.booster_running), color = MaterialTheme.colorScheme.tertiary)
                     RefreshButton(stringResource(R.string.booster_refresh), loading, onRefresh)
                 }
@@ -246,6 +262,22 @@ private fun BoosterSection(
             enabled = state != null && level != null,
         ) { Text(stringResource(R.string.booster_start)) }
     }
+}
+
+@Composable
+private fun SpinningFan() {
+    val angle = rememberInfiniteTransition().animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 3_000, easing = LinearEasing)),
+    )
+    Icon(
+        painterResource(R.drawable.ic_fan),
+        contentDescription = null,
+        // A szöget csak rajzoláskor olvassa, így forgás közben nem épül újra a kártya.
+        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle.value },
+        tint = MaterialTheme.colorScheme.tertiary,
+    )
 }
 
 /** 5 perces lépésekre kerekít, a megengedett tartományon belül. */
