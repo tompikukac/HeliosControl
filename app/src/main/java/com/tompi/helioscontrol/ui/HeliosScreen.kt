@@ -133,7 +133,7 @@ fun HeliosScreen(
                 LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
                 BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
-                StatusSection(ui.status, ui.details, ui.temperatures, onRefreshStatus)
+                StatusSection(ui.status, ui.details, onRefreshStatus)
             }
         }
     }
@@ -257,6 +257,14 @@ private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> U
         ValueRow(stringResource(R.string.temperature_supply), state?.let { temperature(it.supply) }, loading)
         ValueRow(stringResource(R.string.temperature_extract), state?.let { temperature(it.extract) }, loading)
         ValueRow(stringResource(R.string.temperature_exhaust), state?.let { temperature(it.exhaust) }, loading)
+        ValueRow(
+            stringResource(R.string.heat_recovery),
+            state?.let { temperatures ->
+                temperatures.recoveryPercent?.let { stringResource(R.string.percent, it) }
+                    ?: stringResource(R.string.heat_recovery_unknown)
+            },
+            loading,
+        )
     }
 }
 
@@ -264,11 +272,11 @@ private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> U
 private fun StatusSection(
     card: CardState<DeviceStatus>,
     detailsCard: CardState<DeviceDetails>,
-    temperaturesCard: CardState<Temperatures>,
     onRefresh: () -> Unit,
 ) {
     val loading = card.loading
     val state = card.fresh()
+    val details = detailsCard.fresh()
     Section(
         title = stringResource(R.string.status),
         action = { RefreshButton(stringResource(R.string.status_refresh), loading || detailsCard.loading, onRefresh) },
@@ -287,14 +295,7 @@ private fun StatusSection(
                 loading,
             )
         }
-        ValueRow(
-            stringResource(R.string.heat_recovery),
-            temperaturesCard.fresh()?.let { temperatures ->
-                temperatures.recoveryPercent?.let { stringResource(R.string.percent, it) }
-                    ?: stringResource(R.string.heat_recovery_unknown)
-            },
-            temperaturesCard.loading,
-        )
+        HorizontalDivider()
         ValueRow(
             stringResource(R.string.bypass),
             state?.let {
@@ -307,13 +308,6 @@ private fun StatusSection(
             loading,
         )
         ValueRow(
-            stringResource(R.string.error_code),
-            state?.let { if (it.errorCode == 0L) stringResource(R.string.error_code_none) else "${it.errorCode}" },
-            loading,
-        )
-        HorizontalDivider()
-        val details = detailsCard.fresh()
-        ValueRow(
             stringResource(R.string.bypass_period),
             details?.let { stringResource(R.string.bypass_period_value, date(it.bypassFrom), date(it.bypassTo)) },
             detailsCard.loading,
@@ -325,8 +319,16 @@ private fun StatusSection(
             },
             detailsCard.loading,
         )
+        HorizontalDivider()
         ValueRow(stringResource(R.string.operating_time), details?.let { hours(it.fanMinutes) }, detailsCard.loading)
+        // Ugyanaz években és hónapokban, az órák alatt.
+        ValueRow("", details?.let { yearsAndMonths(it.fanMinutes) }, detailsCard.loading)
         ValueRow(stringResource(R.string.preheater_operating_time), details?.let { hours(it.preheaterMinutes) }, detailsCard.loading)
+        ValueRow(
+            stringResource(R.string.error_code),
+            state?.let { if (it.errorCode == 0L) stringResource(R.string.error_code_none) else "${it.errorCode}" },
+            loading,
+        )
         ValueRow(stringResource(R.string.firmware), details?.firmware, detailsCard.loading)
     }
 }
@@ -422,6 +424,20 @@ private const val MINUTES_PER_DAY = 24 * 60
 
 @Composable
 private fun hours(minutes: Long): String = stringResource(R.string.hours, minutes / 60)
+
+@Composable
+private fun yearsAndMonths(minutes: Long): String {
+    val total = (minutes / MINUTES_PER_MONTH).toInt()
+    val years = total / 12
+    val months = total % 12
+    return listOfNotNull(
+        if (years > 0) pluralStringResource(R.plurals.years, years, years) else null,
+        if (months > 0 || years == 0) pluralStringResource(R.plurals.months, months, months) else null,
+    ).joinToString(" ")
+}
+
+/** Átlagos hónap: 365,25 nap tizenketted része. */
+private const val MINUTES_PER_MONTH = 43_830
 
 /** Hónap és nap a telefon nyelvén; a készülék akár nem létező napot (például június 31.) is adhat. */
 @Composable

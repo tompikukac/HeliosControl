@@ -55,4 +55,12 @@
         <item quantity="one">Még %1$d nap</item>
         <item quantity="other">Még %1$d nap</item>
     </plurals>
+    <plurals name="years">
+        <item quantity="one">%1$d év</item>
+        <item quantity="other">%1$d év</item>
+    </plurals>
+    <plurals name="months">
+        <item quantity="one">%1$d hónap</item>
+        <item quantity="other">%1$d hónap</item>
+    </plurals>
 </resources>
