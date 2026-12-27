@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,9 +54,11 @@ import com.tompi.helioscontrol.CardState
 import com.tompi.helioscontrol.R
 import com.tompi.helioscontrol.UiState
 import com.tompi.helioscontrol.helios.Booster
+import com.tompi.helioscontrol.helios.DeviceDetails
 import com.tompi.helioscontrol.helios.DeviceStatus
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.LevelState
+import com.tompi.helioscontrol.helios.MonthDay
 import com.tompi.helioscontrol.helios.Temperatures
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
 import java.util.Locale
@@ -66,7 +69,10 @@ import kotlin.math.roundToInt
 fun HeliosScreen(
     ui: UiState,
     onRefresh: () -> Unit,
+    onRefreshLevel: () -> Unit,
+    onRefreshBooster: () -> Unit,
     onRefreshTemperatures: () -> Unit,
+    onRefreshStatus: () -> Unit,
     onLevel: (Int) -> Unit,
     onStartBooster: (level: Int, minutes: Int) -> Unit,
     onStopBooster: () -> Unit,
@@ -119,10 +125,10 @@ fun HeliosScreen(
                 ui.message?.let { WarningCard(it) }
                 val errorCode = ui.status.value?.errorCode ?: 0
                 if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
-                LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel)
-                BoosterSection(ui.booster, onStartBooster, onStopBooster)
+                LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
+                BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
-                StatusSection(ui.status)
+                StatusSection(ui.status, ui.details, ui.temperatures, onRefreshStatus)
             }
         }
     }
@@ -132,9 +138,14 @@ fun HeliosScreen(
 private fun <T> CardState<T>.fresh(): T? = value.takeUnless { loading }
 
 @Composable
-private fun LevelSection(card: CardState<LevelState>, boosterRunning: Boolean, onLevel: (Int) -> Unit) {
+private fun LevelSection(
+    card: CardState<LevelState>,
+    boosterRunning: Boolean,
+    onLevel: (Int) -> Unit,
+    onRefresh: () -> Unit,
+) {
     val state = card.fresh()
-    Section("Fokozat") {
+    Section("Fokozat", action = { RefreshButton("Fokozat frissítése", card.loading, onRefresh) }) {
         Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, state != null, onLevel) { "$it. fokozat" }
         Value(
             state?.let {
@@ -151,13 +162,26 @@ private fun LevelSection(card: CardState<LevelState>, boosterRunning: Boolean, o
 }
 
 @Composable
-private fun BoosterSection(card: CardState<Booster>, onStart: (Int, Int) -> Unit, onStop: () -> Unit) {
+private fun BoosterSection(
+    card: CardState<Booster>,
+    onStart: (Int, Int) -> Unit,
+    onStop: () -> Unit,
+    onRefresh: () -> Unit,
+) {
     val loading = card.loading
     val state = card.fresh()
     // Töltés közben is megmarad, hogy a kártya ne váltson alakot, és a beállítás ne vesszen el.
     val last = card.value
     if (last?.running == true) {
-        Section("Booster", action = { Text("Fut", color = MaterialTheme.colorScheme.primary) }) {
+        Section(
+            title = "Booster",
+            action = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Fut", color = MaterialTheme.colorScheme.primary)
+                    RefreshButton("Booster frissítése", loading, onRefresh)
+                }
+            },
+        ) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Value(state?.let { "Még ${it.remainingMinutes} perc" }, loading, MaterialTheme.typography.titleMedium)
                 Value(state?.let { "${it.level}. fokozat" }, loading, MaterialTheme.typography.bodyLarge)
@@ -178,7 +202,7 @@ private fun BoosterSection(card: CardState<Booster>, onStart: (Int, Int) -> Unit
     var minutes by rememberSaveable(last?.minutes) { mutableIntStateOf(boosterStep((last?.minutes ?: 0).toFloat())) }
     val range = HeliosClient.BOOSTER_MINUTES
 
-    Section("Booster") {
+    Section("Booster", action = { RefreshButton("Booster frissítése", loading, onRefresh) }) {
         Text("Fokozat")
         Choice(HeliosClient.BOOSTER_LEVELS.map { it to "$it" }, level.takeIf { state != null }, state != null, { level = it }) {
             "Booster $it. fokozat"
@@ -210,19 +234,7 @@ private fun boosterStep(minutes: Float): Int =
 private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> Unit) {
     val loading = card.loading
     val state = card.fresh()
-    Section(
-        title = "Hőmérsékletek",
-        action = {
-            // A gomb nagyobb a címsornál, de nem növeli meg a kártyát; az ikon a jobb szélhez igazodik.
-            IconButton(
-                onClick = onRefresh,
-                modifier = Modifier.height(24.dp).offset(x = 12.dp).requiredSize(48.dp),
-                enabled = !loading,
-            ) {
-                Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Hőmérsékletek frissítése")
-            }
-        },
-    ) {
+    Section("Hőmérsékletek", action = { RefreshButton("Hőmérsékletek frissítése", loading, onRefresh) }) {
         ValueRow("Külső levegő", state?.let { temperature(it.outdoor) }, loading)
         ValueRow("Befújt levegő", state?.let { temperature(it.supply) }, loading)
         ValueRow("Elszívott levegő", state?.let { temperature(it.extract) }, loading)
@@ -231,10 +243,28 @@ private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> U
 }
 
 @Composable
-private fun StatusSection(card: CardState<DeviceStatus>) {
+private fun StatusSection(
+    card: CardState<DeviceStatus>,
+    detailsCard: CardState<DeviceDetails>,
+    temperaturesCard: CardState<Temperatures>,
+    onRefresh: () -> Unit,
+) {
     val loading = card.loading
     val state = card.fresh()
-    Section("Állapot") {
+    Section("Állapot", action = { RefreshButton("Állapot frissítése", loading || detailsCard.loading, onRefresh) }) {
+        ValueRow("Szűrő", state?.let { filter(it.filterMinutes) }, loading)
+        ValueRow("Ventilátor", state?.let { "${it.fanPercent}%" }, loading)
+        ValueRow("Fordulat be / el", state?.let { "${it.supplyRpm} / ${it.extractRpm}" }, loading)
+        if ((card.value?.preheaterPercent ?: 0) > 0) {
+            ValueRow("Előfűtő", state?.let { "${it.preheaterPercent}%" }, loading)
+        }
+        ValueRow(
+            "Hővisszanyerés",
+            temperaturesCard.fresh()?.let { temperatures ->
+                temperatures.recoveryPercent?.let { "$it%" } ?: "Nem számolható"
+            },
+            temperaturesCard.loading,
+        )
         ValueRow(
             "Bypass",
             state?.let {
@@ -247,6 +277,29 @@ private fun StatusSection(card: CardState<DeviceStatus>) {
             loading,
         )
         ValueRow("Hibakód", state?.let { if (it.errorCode == 0L) "Nincs hiba" else "${it.errorCode}" }, loading)
+        HorizontalDivider()
+        val details = detailsCard.fresh()
+        ValueRow("Bypass időszak", details?.let { "${date(it.bypassFrom)} – ${date(it.bypassTo)}" }, detailsCard.loading)
+        ValueRow(
+            "Bypass bent / kint",
+            details?.let { "${it.bypassRoomTemperature} / ${it.bypassOutdoorTemperature} °C" },
+            detailsCard.loading,
+        )
+        ValueRow("Üzemidő", details?.let { hours(it.fanMinutes) }, detailsCard.loading)
+        ValueRow("Előfűtő üzemideje", details?.let { hours(it.preheaterMinutes) }, detailsCard.loading)
+        ValueRow("Firmware", details?.firmware, detailsCard.loading)
+    }
+}
+
+/** A gomb nagyobb a címsornál, de nem növeli meg a kártyát; az ikon a jobb szélhez igazodik. */
+@Composable
+private fun RefreshButton(description: String, loading: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.height(24.dp).offset(x = 12.dp).requiredSize(48.dp),
+        enabled = !loading,
+    ) {
+        Icon(painterResource(R.drawable.ic_refresh), contentDescription = description)
     }
 }
 
@@ -318,6 +371,17 @@ private fun WarningCard(text: String) {
     ) { Text(text, Modifier.padding(16.dp)) }
 }
 
+private fun filter(minutes: Long): String {
+    val days = (minutes + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY
+    return if (days <= 0) "Csere esedékes" else "Még $days nap"
+}
+
+private const val MINUTES_PER_DAY = 24 * 60
+
+private fun hours(minutes: Long): String = String.format(Locale.forLanguageTag("hu"), "%,d óra", minutes / 60)
+
+private fun date(value: MonthDay): String = String.format(Locale.ROOT, "%02d.%02d.", value.month, value.day)
+
 private fun temperature(value: Double?): String =
     if (value == null) "Nincs érzékelő" else String.format(Locale.forLanguageTag("hu"), "%.1f °C", value)
 
@@ -333,7 +397,8 @@ private fun HeliosScreenPreview() {
                 temperatures = CardState(Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0)),
                 status = CardState(loading = true),
             ),
-            onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
+            onRefresh = {}, onRefreshLevel = {}, onRefreshBooster = {}, onRefreshTemperatures = {}, onRefreshStatus = {},
+            onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )
     }
 }

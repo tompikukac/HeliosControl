@@ -13,6 +13,11 @@ class HeliosClientTest {
     private val device = FakeHelios()
     private val client = HeliosClient("127.0.0.1", device.port, timeoutMs = 1_000, retryDelayMs = 5)
 
+    private val status = DeviceStatus(
+        fanPercent = 19, supplyRpm = 851, extractRpm = 867, preheaterPercent = 0,
+        filterMinutes = 259_199, errorCode = 0, bypassOpen = false,
+    )
+
     @After
     fun stop() = device.close()
 
@@ -30,8 +35,18 @@ class HeliosClientTest {
         )
         assertNames("v00104", "v00105", "v00107", "v00106")
 
-        assertEquals(DeviceStatus(errorCode = 0, bypassOpen = false), client.readStatus())
-        assertNames("v01123", "v02119")
+        assertEquals(status, client.readStatus())
+        assertNames("v00103", "v00348", "v00349", "v02117", "v01033", "v01123", "v02119")
+
+        assertEquals(
+            DeviceDetails(
+                fanMinutes = 5_612_235, preheaterMinutes = 17_957,
+                bypassRoomTemperature = 24, bypassOutdoorTemperature = 18,
+                bypassFrom = MonthDay(6, 1), bypassTo = MonthDay(9, 30), firmware = "2.27",
+            ),
+            client.readDetails(),
+        )
+        assertNames("v01103", "v01105", "v01035", "v01036", "v02120", "v02121", "v02128", "v02129", "v01101")
 
         assertEquals(emptyList<String>(), device.writes)
     }
@@ -57,6 +72,13 @@ class HeliosClientTest {
     }
 
     @Test
+    fun heatRecoveryNeedsRealTemperatureDifference() {
+        assertEquals(87, Temperatures(outdoor = 7.6, supply = 19.3, extract = 21.1, exhaust = 10.2).recoveryPercent)
+        assertNull(Temperatures(outdoor = 20.0, supply = 20.5, extract = 21.0, exhaust = 20.5).recoveryPercent)
+        assertNull(Temperatures(outdoor = null, supply = 19.3, extract = 21.1, exhaust = 10.2).recoveryPercent)
+    }
+
+    @Test
     fun retriesTwiceAfterCollision() {
         device.collisions = 2
         assertEquals(2, client.readLevel().level)
@@ -78,7 +100,7 @@ class HeliosClientTest {
     fun unknownBypassDoesNotHideErrorCode() {
         device.variables.remove("v02119")
         device.variables["v01123"] = "4"
-        assertEquals(DeviceStatus(errorCode = 4, bypassOpen = null), client.readStatus())
+        assertEquals(status.copy(errorCode = 4, bypassOpen = null), client.readStatus())
     }
 
     @Test

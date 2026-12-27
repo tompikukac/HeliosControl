@@ -50,7 +50,10 @@ class MainActivity : ComponentActivity() {
                 HeliosScreen(
                     ui = viewModel.ui,
                     onRefresh = viewModel::refresh,
+                    onRefreshLevel = viewModel::refreshLevel,
+                    onRefreshBooster = viewModel::refreshBooster,
                     onRefreshTemperatures = viewModel::refreshTemperatures,
+                    onRefreshStatus = viewModel::refreshStatus,
                     onLevel = viewModel::setLevel,
                     onStartBooster = viewModel::startBooster,
                     onStopBooster = viewModel::stopBooster,

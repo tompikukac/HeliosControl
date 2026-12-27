@@ -29,6 +29,20 @@ private enum class Variable(val id: String, val maxChars: Int) {
     QUIET("v00099", 1),
     ERROR_CODE("v01123", 10),
     BYPASS("v02119", 1),
+    FAN_PERCENT("v00103", 3),
+    SUPPLY_RPM("v00348", 4),
+    EXTRACT_RPM("v00349", 4),
+    PREHEATER_PERCENT("v02117", 3),
+    FILTER_MINUTES("v01033", 10),
+    FAN_MINUTES("v01103", 10),
+    PREHEATER_MINUTES("v01105", 10),
+    BYPASS_ROOM("v01035", 2),
+    BYPASS_OUTDOOR("v01036", 2),
+    BYPASS_FROM_DAY("v02120", 2),
+    BYPASS_FROM_MONTH("v02121", 2),
+    BYPASS_TO_DAY("v02128", 2),
+    BYPASS_TO_MONTH("v02129", 2),
+    FIRMWARE("v01101", 5),
 }
 
 /**
@@ -59,6 +73,11 @@ class HeliosClient(
 
     fun readStatus(): DeviceStatus = session {
         DeviceStatus(
+            fanPercent = readInt(Variable.FAN_PERCENT, 0..100),
+            supplyRpm = readInt(Variable.SUPPLY_RPM, 0..9999),
+            extractRpm = readInt(Variable.EXTRACT_RPM, 0..9999),
+            preheaterPercent = readInt(Variable.PREHEATER_PERCENT, 0..100),
+            filterMinutes = readLong(Variable.FILTER_MINUTES),
             errorCode = readLong(Variable.ERROR_CODE),
             // A v02119 nincs benne a hivatalos leírásban: ha a készülék nem ismeri, a hibakód attól még jó.
             bypassOpen = try {
@@ -66,6 +85,24 @@ class HeliosClient(
             } catch (_: HeliosException) {
                 null
             },
+        )
+    }
+
+    fun readDetails(): DeviceDetails = session {
+        DeviceDetails(
+            fanMinutes = readLong(Variable.FAN_MINUTES),
+            preheaterMinutes = readLong(Variable.PREHEATER_MINUTES),
+            bypassRoomTemperature = readInt(Variable.BYPASS_ROOM, 0..99),
+            bypassOutdoorTemperature = readInt(Variable.BYPASS_OUTDOOR, 0..99),
+            bypassFrom = MonthDay(
+                day = readInt(Variable.BYPASS_FROM_DAY, 1..31),
+                month = readInt(Variable.BYPASS_FROM_MONTH, 1..12),
+            ),
+            bypassTo = MonthDay(
+                day = readInt(Variable.BYPASS_TO_DAY, 1..31),
+                month = readInt(Variable.BYPASS_TO_MONTH, 1..12),
+            ),
+            firmware = read(Variable.FIRMWARE),
         )
     }
 
@@ -190,7 +227,7 @@ class HeliosClient(
             return text.toLongOrNull() ?: invalid(variable, text)
         }
 
-        private fun readInt(variable: Variable, allowed: IntRange): Int {
+        fun readInt(variable: Variable, allowed: IntRange): Int {
             val text = read(variable)
             return text.toIntOrNull()?.takeIf { it in allowed } ?: invalid(variable, text)
         }
@@ -208,7 +245,7 @@ class HeliosClient(
          * A készülékben egyetlen közös puffer van. Ha a név elküldése és az olvasás közé másik
          * kliens ékelődik, az ő változója jön vissza, ezért a nevet mindig ellenőrizni kell.
          */
-        private fun read(variable: Variable): String {
+        fun read(variable: Variable): String {
             repeat(1 + MAX_RETRIES) { attempt ->
                 if (attempt > 0) Thread.sleep(retryDelayMs)
                 sendText(variable.id)

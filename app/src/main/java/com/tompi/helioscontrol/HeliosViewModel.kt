@@ -10,6 +10,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tompi.helioscontrol.helios.Booster
+import com.tompi.helioscontrol.helios.DeviceDetails
 import com.tompi.helioscontrol.helios.DeviceStatus
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.HeliosException
@@ -33,9 +34,14 @@ data class UiState(
     val level: CardState<LevelState> = CardState(),
     val booster: CardState<Booster> = CardState(),
     val temperatures: CardState<Temperatures> = CardState(),
+    /** Az Állapot kártya két részletben tölt, hogy egy közben kért beállításnak kevesebbet kelljen várnia. */
     val status: CardState<DeviceStatus> = CardState(),
+    val details: CardState<DeviceDetails> = CardState(),
     val message: String? = null,
-)
+) {
+    val isEmpty: Boolean
+        get() = listOf(level, booster, temperatures, status, details).all { it.value == null && !it.loading }
+}
 
 /** Egy kártya helye az [UiState]-ben. */
 private class Card<T>(
@@ -47,6 +53,7 @@ private val levelCard = Card({ it.level }, { copy(level = it) })
 private val boosterCard = Card({ it.booster }, { copy(booster = it) })
 private val temperaturesCard = Card({ it.temperatures }, { copy(temperatures = it) })
 private val statusCard = Card({ it.status }, { copy(status = it) })
+private val detailsCard = Card({ it.details }, { copy(details = it) })
 
 /**
  * Minden kártya külön kapcsolaton olvas. A készülékben egyetlen közös puffer van, ezért a
@@ -81,15 +88,28 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         enqueue(boosterCard) { readBooster() }
         enqueue(temperaturesCard) { readTemperatures() }
         enqueue(statusCard) { readStatus() }
+        enqueue(detailsCard) { readDetails() }
     }
 
-    fun refreshTemperatures() {
-        if (ui.level.value == null && !ui.level.loading) {
-            // Hiba után a többi kártya is üres: ha a készülék újra elérhető, azok is töltődjenek be.
+    fun refreshLevel() = refreshCard { reloadLevel() }
+
+    fun refreshBooster() = refreshCard { enqueue(boosterCard, urgent = true) { readBooster() } }
+
+    fun refreshTemperatures() = refreshCard { enqueue(temperaturesCard, urgent = true) { readTemperatures() } }
+
+    fun refreshStatus() = refreshCard {
+        // A sor elejére kerülnek, ezért fordított sorrendben.
+        enqueue(detailsCard, urgent = true) { readDetails() }
+        enqueue(statusCard, urgent = true) { readStatus() }
+    }
+
+    private fun refreshCard(read: () -> Unit) {
+        if (ui.isEmpty) {
+            // Kapcsolathiba után minden kártya üres: ha a készülék újra elérhető, mind töltődjön be.
             refresh()
         } else {
             ui = ui.copy(message = null)
-            enqueue(temperaturesCard, urgent = true) { readTemperatures() }
+            read()
         }
     }
 
@@ -178,7 +198,8 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (urgent) queue.addFirst(task) else queue.addLast(task)
         if (worker?.isActive != true) {
-            worker = viewModelScope.launch {
+            // Nem azonnal indul, hogy az egyszerre sorba tett műveletek sorrendje érvényesüljön.
+            worker = viewModelScope.launch(Dispatchers.Main) {
                 while (true) (queue.removeFirstOrNull() ?: break)()
             }
         }
