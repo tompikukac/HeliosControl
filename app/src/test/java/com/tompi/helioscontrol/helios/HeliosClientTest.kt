@@ -13,9 +13,9 @@ class HeliosClientTest {
     private val device = FakeHelios()
     private val client = HeliosClient("127.0.0.1", device.port, timeoutMs = 1_000, retryDelayMs = 5)
 
-    private val status = DeviceStatus(
-        fanPercent = 19, supplyRpm = 851, extractRpm = 867, preheaterPercent = 0,
-        filterMinutes = 259_199, errorCode = 0, bypassOpen = false,
+    private val bypass = Bypass(
+        open = false, roomTemperature = 24, outdoorTemperature = 18,
+        from = MonthDay(6, 1), to = MonthDay(9, 30),
     )
 
     @After
@@ -35,18 +35,20 @@ class HeliosClientTest {
         )
         assertNames("v00104", "v00105", "v00107", "v00106")
 
-        assertEquals(status, client.readStatus())
-        assertNames("v00103", "v00348", "v00349", "v02117", "v01033", "v01123", "v02119")
+        assertEquals(Filter(minutesLeft = 259_199), client.readFilter())
+        assertNames("v01033")
+
+        assertEquals(bypass, client.readBypass())
+        assertNames("v02119", "v01035", "v01036", "v02120", "v02121", "v02128", "v02129")
 
         assertEquals(
-            DeviceDetails(
-                fanMinutes = 5_612_235, preheaterMinutes = 17_957,
-                bypassRoomTemperature = 24, bypassOutdoorTemperature = 18,
-                bypassFrom = MonthDay(6, 1), bypassTo = MonthDay(9, 30), firmware = "2.27",
+            DeviceStatus(
+                supplyRpm = 851, extractRpm = 867, preheaterPercent = 0,
+                fanMinutes = 5_612_235, preheaterMinutes = 17_957, errorCode = 0, firmware = "2.27",
             ),
-            client.readDetails(),
+            client.readStatus(),
         )
-        assertNames("v01103", "v01105", "v01035", "v01036", "v02120", "v02121", "v02128", "v02129", "v01101")
+        assertNames("v00348", "v00349", "v02117", "v01103", "v01105", "v01123", "v01101")
 
         assertEquals(emptyList<String>(), device.writes)
     }
@@ -97,10 +99,9 @@ class HeliosClientTest {
     }
 
     @Test
-    fun unknownBypassDoesNotHideErrorCode() {
+    fun unknownBypassStateDoesNotHideItsSettings() {
         device.variables.remove("v02119")
-        device.variables["v01123"] = "4"
-        assertEquals(status.copy(errorCode = 4, bypassOpen = null), client.readStatus())
+        assertEquals(bypass.copy(open = null), client.readBypass())
     }
 
     @Test

@@ -11,8 +11,9 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tompi.helioscontrol.helios.Booster
-import com.tompi.helioscontrol.helios.DeviceDetails
+import com.tompi.helioscontrol.helios.Bypass
 import com.tompi.helioscontrol.helios.DeviceStatus
+import com.tompi.helioscontrol.helios.Filter
 import com.tompi.helioscontrol.helios.HeliosBusyException
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.HeliosException
@@ -39,13 +40,13 @@ data class UiState(
     val level: CardState<LevelState> = CardState(),
     val booster: CardState<Booster> = CardState(),
     val temperatures: CardState<Temperatures> = CardState(),
-    /** Az Állapot kártya két részletben tölt, hogy egy közben kért beállításnak kevesebbet kelljen várnia. */
+    val filter: CardState<Filter> = CardState(),
+    val bypass: CardState<Bypass> = CardState(),
     val status: CardState<DeviceStatus> = CardState(),
-    val details: CardState<DeviceDetails> = CardState(),
     val message: UiMessage? = null,
 ) {
     val isEmpty: Boolean
-        get() = listOf(level, booster, temperatures, status, details).all { it.value == null && !it.loading }
+        get() = listOf(level, booster, temperatures, filter, bypass, status).all { it.value == null && !it.loading }
 }
 
 /** Egy kártya helye az [UiState]-ben. */
@@ -57,8 +58,9 @@ private class Card<T>(
 private val levelCard = Card({ it.level }, { copy(level = it) })
 private val boosterCard = Card({ it.booster }, { copy(booster = it) })
 private val temperaturesCard = Card({ it.temperatures }, { copy(temperatures = it) })
+private val filterCard = Card({ it.filter }, { copy(filter = it) })
+private val bypassCard = Card({ it.bypass }, { copy(bypass = it) })
 private val statusCard = Card({ it.status }, { copy(status = it) })
-private val detailsCard = Card({ it.details }, { copy(details = it) })
 
 /**
  * Minden kártya külön kapcsolaton olvas. A készülékben egyetlen közös puffer van, ezért a
@@ -92,8 +94,9 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         enqueue(levelCard) { readLevel() }
         enqueue(boosterCard) { readBooster() }
         enqueue(temperaturesCard) { readTemperatures() }
+        enqueue(filterCard) { readFilter() }
+        enqueue(bypassCard) { readBypass() }
         enqueue(statusCard) { readStatus() }
-        enqueue(detailsCard) { readDetails() }
     }
 
     fun refreshLevel() = refreshCard { reloadLevel() }
@@ -102,11 +105,11 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshTemperatures() = refreshCard { enqueue(temperaturesCard, urgent = true) { readTemperatures() } }
 
-    fun refreshStatus() = refreshCard {
-        // A sor elejére kerülnek, ezért fordított sorrendben.
-        enqueue(detailsCard, urgent = true) { readDetails() }
-        enqueue(statusCard, urgent = true) { readStatus() }
-    }
+    fun refreshFilter() = refreshCard { enqueue(filterCard, urgent = true) { readFilter() } }
+
+    fun refreshBypass() = refreshCard { enqueue(bypassCard, urgent = true) { readBypass() } }
+
+    fun refreshStatus() = refreshCard { enqueue(statusCard, urgent = true) { readStatus() } }
 
     private fun refreshCard(read: () -> Unit) {
         if (ui.isEmpty) {

@@ -35,7 +35,6 @@ private enum class Variable(val id: String, val maxChars: Int) {
     QUIET("v00099", 1),
     ERROR_CODE("v01123", 10),
     BYPASS("v02119", 1),
-    FAN_PERCENT("v00103", 3),
     SUPPLY_RPM("v00348", 4),
     EXTRACT_RPM("v00349", 4),
     PREHEATER_PERCENT("v02117", 3),
@@ -77,37 +76,37 @@ class HeliosClient(
         )
     }
 
-    fun readStatus(): DeviceStatus = session {
-        DeviceStatus(
-            fanPercent = readInt(Variable.FAN_PERCENT, 0..100),
-            supplyRpm = readInt(Variable.SUPPLY_RPM, 0..9999),
-            extractRpm = readInt(Variable.EXTRACT_RPM, 0..9999),
-            preheaterPercent = readInt(Variable.PREHEATER_PERCENT, 0..100),
-            filterMinutes = readLong(Variable.FILTER_MINUTES),
-            errorCode = readLong(Variable.ERROR_CODE),
-            // A v02119 nincs benne a hivatalos leírásban: ha a készülék nem ismeri, a hibakód attól még jó.
-            bypassOpen = try {
+    fun readFilter(): Filter = session { Filter(readLong(Variable.FILTER_MINUTES)) }
+
+    fun readBypass(): Bypass = session {
+        Bypass(
+            // A v02119 nincs benne a hivatalos leírásban: ha a készülék nem ismeri, a többi adat attól még jó.
+            open = try {
                 readFlag(Variable.BYPASS)
             } catch (_: HeliosException) {
                 null
             },
-        )
-    }
-
-    fun readDetails(): DeviceDetails = session {
-        DeviceDetails(
-            fanMinutes = readLong(Variable.FAN_MINUTES),
-            preheaterMinutes = readLong(Variable.PREHEATER_MINUTES),
-            bypassRoomTemperature = readInt(Variable.BYPASS_ROOM, 0..99),
-            bypassOutdoorTemperature = readInt(Variable.BYPASS_OUTDOOR, 0..99),
-            bypassFrom = MonthDay(
+            roomTemperature = readInt(Variable.BYPASS_ROOM, 0..99),
+            outdoorTemperature = readInt(Variable.BYPASS_OUTDOOR, 0..99),
+            from = MonthDay(
                 day = readInt(Variable.BYPASS_FROM_DAY, 1..31),
                 month = readInt(Variable.BYPASS_FROM_MONTH, 1..12),
             ),
-            bypassTo = MonthDay(
+            to = MonthDay(
                 day = readInt(Variable.BYPASS_TO_DAY, 1..31),
                 month = readInt(Variable.BYPASS_TO_MONTH, 1..12),
             ),
+        )
+    }
+
+    fun readStatus(): DeviceStatus = session {
+        DeviceStatus(
+            supplyRpm = readInt(Variable.SUPPLY_RPM, 0..9999),
+            extractRpm = readInt(Variable.EXTRACT_RPM, 0..9999),
+            preheaterPercent = readInt(Variable.PREHEATER_PERCENT, 0..100),
+            fanMinutes = readLong(Variable.FAN_MINUTES),
+            preheaterMinutes = readLong(Variable.PREHEATER_MINUTES),
+            errorCode = readLong(Variable.ERROR_CODE),
             firmware = read(Variable.FIRMWARE),
         )
     }

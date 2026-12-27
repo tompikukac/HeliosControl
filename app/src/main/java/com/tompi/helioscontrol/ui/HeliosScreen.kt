@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -68,8 +67,9 @@ import com.tompi.helioscontrol.CardState
 import com.tompi.helioscontrol.R
 import com.tompi.helioscontrol.UiState
 import com.tompi.helioscontrol.helios.Booster
-import com.tompi.helioscontrol.helios.DeviceDetails
+import com.tompi.helioscontrol.helios.Bypass
 import com.tompi.helioscontrol.helios.DeviceStatus
+import com.tompi.helioscontrol.helios.Filter
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.LevelState
 import com.tompi.helioscontrol.helios.MonthDay
@@ -88,6 +88,8 @@ fun HeliosScreen(
     onRefreshLevel: () -> Unit,
     onRefreshBooster: () -> Unit,
     onRefreshTemperatures: () -> Unit,
+    onRefreshFilter: () -> Unit,
+    onRefreshBypass: () -> Unit,
     onRefreshStatus: () -> Unit,
     onLevel: (Int) -> Unit,
     onStartBooster: (level: Int, minutes: Int) -> Unit,
@@ -151,7 +153,9 @@ fun HeliosScreen(
                 LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
                 BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
-                StatusSection(ui.status, ui.details, onRefreshStatus)
+                FilterSection(ui.filter, onRefreshFilter)
+                BypassSection(ui.bypass, onRefreshBypass)
+                StatusSection(ui.status, onRefreshStatus)
             }
         }
     }
@@ -305,20 +309,55 @@ private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> U
 }
 
 @Composable
-private fun StatusSection(
-    card: CardState<DeviceStatus>,
-    detailsCard: CardState<DeviceDetails>,
-    onRefresh: () -> Unit,
-) {
+private fun FilterSection(card: CardState<Filter>, onRefresh: () -> Unit) {
+    Section(
+        title = stringResource(R.string.filter),
+        action = { RefreshButton(stringResource(R.string.filter_refresh), card.loading, onRefresh) },
+    ) {
+        ValueRow(stringResource(R.string.filter_change), card.fresh()?.let { filter(it.minutesLeft) }, card.loading)
+    }
+}
+
+@Composable
+private fun BypassSection(card: CardState<Bypass>, onRefresh: () -> Unit) {
     val loading = card.loading
     val state = card.fresh()
-    val details = detailsCard.fresh()
+    Section(
+        title = stringResource(R.string.bypass),
+        action = { RefreshButton(stringResource(R.string.bypass_refresh), loading, onRefresh) },
+    ) {
+        ValueRow(
+            stringResource(R.string.bypass_state),
+            state?.let {
+                when (it.open) {
+                    true -> stringResource(R.string.bypass_open)
+                    false -> stringResource(R.string.bypass_closed)
+                    null -> stringResource(R.string.bypass_unknown)
+                }
+            },
+            loading,
+        )
+        ValueRow(
+            stringResource(R.string.bypass_period),
+            state?.let { stringResource(R.string.bypass_period_value, date(it.from), date(it.to)) },
+            loading,
+        )
+        ValueRow(
+            stringResource(R.string.bypass_limits),
+            state?.let { stringResource(R.string.bypass_limits_value, it.roomTemperature, it.outdoorTemperature) },
+            loading,
+        )
+    }
+}
+
+@Composable
+private fun StatusSection(card: CardState<DeviceStatus>, onRefresh: () -> Unit) {
+    val loading = card.loading
+    val state = card.fresh()
     Section(
         title = stringResource(R.string.status),
-        action = { RefreshButton(stringResource(R.string.status_refresh), loading || detailsCard.loading, onRefresh) },
+        action = { RefreshButton(stringResource(R.string.status_refresh), loading, onRefresh) },
     ) {
-        ValueRow(stringResource(R.string.filter), state?.let { filter(it.filterMinutes) }, loading)
-        ValueRow(stringResource(R.string.fan), state?.let { stringResource(R.string.percent, it.fanPercent) }, loading)
         ValueRow(
             stringResource(R.string.fan_rpm),
             state?.let { stringResource(R.string.fan_rpm_value, it.supplyRpm, it.extractRpm) },
@@ -331,41 +370,16 @@ private fun StatusSection(
                 loading,
             )
         }
-        HorizontalDivider()
-        ValueRow(
-            stringResource(R.string.bypass),
-            state?.let {
-                when (it.bypassOpen) {
-                    true -> stringResource(R.string.bypass_open)
-                    false -> stringResource(R.string.bypass_closed)
-                    null -> stringResource(R.string.bypass_unknown)
-                }
-            },
-            loading,
-        )
-        ValueRow(
-            stringResource(R.string.bypass_period),
-            details?.let { stringResource(R.string.bypass_period_value, date(it.bypassFrom), date(it.bypassTo)) },
-            detailsCard.loading,
-        )
-        ValueRow(
-            stringResource(R.string.bypass_limits),
-            details?.let {
-                stringResource(R.string.bypass_limits_value, it.bypassRoomTemperature, it.bypassOutdoorTemperature)
-            },
-            detailsCard.loading,
-        )
-        HorizontalDivider()
-        ValueRow(stringResource(R.string.operating_time), details?.let { hours(it.fanMinutes) }, detailsCard.loading)
+        ValueRow(stringResource(R.string.operating_time), state?.let { hours(it.fanMinutes) }, loading)
         // Ugyanaz években és hónapokban, az órák alatt.
-        ValueRow("", details?.let { yearsAndMonths(it.fanMinutes) }, detailsCard.loading)
-        ValueRow(stringResource(R.string.preheater_operating_time), details?.let { hours(it.preheaterMinutes) }, detailsCard.loading)
+        ValueRow("", state?.let { yearsAndMonths(it.fanMinutes) }, loading)
+        ValueRow(stringResource(R.string.preheater_operating_time), state?.let { hours(it.preheaterMinutes) }, loading)
         ValueRow(
             stringResource(R.string.error_code),
             state?.let { if (it.errorCode == 0L) stringResource(R.string.error_code_none) else "${it.errorCode}" },
             loading,
         )
-        ValueRow(stringResource(R.string.firmware), details?.firmware, detailsCard.loading)
+        ValueRow(stringResource(R.string.firmware), state?.firmware, loading)
     }
 }
 
@@ -508,7 +522,8 @@ private fun HeliosScreenPreview() {
                 temperatures = CardState(Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0)),
                 status = CardState(loading = true),
             ),
-            onRefresh = {}, onRefreshLevel = {}, onRefreshBooster = {}, onRefreshTemperatures = {}, onRefreshStatus = {},
+            onRefresh = {}, onRefreshLevel = {}, onRefreshBooster = {}, onRefreshTemperatures = {}, onRefreshFilter = {},
+            onRefreshBypass = {}, onRefreshStatus = {},
             onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )
     }

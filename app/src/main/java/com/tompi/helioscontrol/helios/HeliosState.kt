@@ -42,28 +42,27 @@ data class Temperatures(
     }
 }
 
-data class DeviceStatus(
-    val fanPercent: Int,
-    val supplyRpm: Int,
-    val extractRpm: Int,
-    val preheaterPercent: Int,
-    /** A készülék időzítője, nem a szűrő szennyezettsége; 0, ha a csere esedékes. */
-    val filterMinutes: Long,
-    val errorCode: Long,
-    /** null, ha a készülék nem adta meg */
-    val bypassOpen: Boolean?,
-)
+/** A szűrőcsere időzítője, nem a szűrő szennyezettsége; 0, ha a csere esedékes. */
+data class Filter(val minutesLeft: Long)
 
 data class MonthDay(val month: Int, val day: Int)
 
-/** Ritkán változó adatok a készülékről. */
-data class DeviceDetails(
+data class Bypass(
+    /** null, ha a készülék nem adta meg */
+    val open: Boolean?,
+    /** E fölötti benti és kinti hőmérsékletnél, a két dátum között nyithat. */
+    val roomTemperature: Int,
+    val outdoorTemperature: Int,
+    val from: MonthDay,
+    val to: MonthDay,
+)
+
+data class DeviceStatus(
+    val supplyRpm: Int,
+    val extractRpm: Int,
+    val preheaterPercent: Int,
     val fanMinutes: Long,
     val preheaterMinutes: Long,
-    /** A bypass e fölötti benti és kinti hőmérsékletnél, a két dátum között nyithat. */
-    val bypassRoomTemperature: Int,
-    val bypassOutdoorTemperature: Int,
-    val bypassFrom: MonthDay,
-    val bypassTo: MonthDay,
+    val errorCode: Long,
     val firmware: String,
 )
