@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">HeliosControl</string>
+    <string name="app_name" translatable="false">Halios</string>
     <string name="main_title">Ventilation</string>
     <string name="no_value" translatable="false">–</string>
     <string name="settings">Settings</string>
