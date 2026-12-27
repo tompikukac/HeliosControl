@@ -1,14 +1,9 @@
 package com.tompi.helioscontrol.helios
 
-/** A készülék működési állapota, hőmérsékletek nélkül. */
-data class HeliosStatus(
-    val manual: Boolean,
+data class LevelState(
     val level: Int,
-    val booster: Booster,
+    val manual: Boolean,
     val quiet: Boolean,
-    val errorCode: Long,
-    /** null, ha a készülék nem adta meg */
-    val bypassOpen: Boolean?,
 )
 
 /** A booster (a Helios leírásában party mód): adott ideig adott fokozaton megy, aztán magától leáll. */
@@ -28,8 +23,8 @@ data class Temperatures(
     val exhaust: Double?,
 )
 
-/** Egy olvasás eredménye; ami null, azt az a művelet nem olvasta. */
-data class HeliosReading(
-    val status: HeliosStatus? = null,
-    val temperatures: Temperatures? = null,
+data class DeviceStatus(
+    val errorCode: Long,
+    /** null, ha a készülék nem adta meg */
+    val bypassOpen: Boolean?,
 )

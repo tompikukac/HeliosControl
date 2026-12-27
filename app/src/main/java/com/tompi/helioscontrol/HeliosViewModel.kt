@@ -2,39 +2,64 @@ package com.tompi.helioscontrol
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tompi.helioscontrol.helios.Booster
+import com.tompi.helioscontrol.helios.DeviceStatus
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.HeliosException
-import com.tompi.helioscontrol.helios.HeliosReading
-import com.tompi.helioscontrol.helios.HeliosStatus
+import com.tompi.helioscontrol.helios.HeliosUnreachableException
+import com.tompi.helioscontrol.helios.LevelState
 import com.tompi.helioscontrol.helios.Temperatures
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Egy kártya adata. Hiba után a [value] null, hogy régi érték ne látszódjon. */
+data class CardState<T>(
+    val value: T? = null,
+    /** Akkor is igaz, ha az olvasás még csak sorban áll. */
+    val loading: Boolean = false,
+)
 
 data class UiState(
     val address: Address,
-    /** Az utolsó sikeres olvasás; hiba után mindkettő null, hogy régi érték ne látszódjon. */
-    val status: HeliosStatus? = null,
-    val temperatures: Temperatures? = null,
-    val statusLoading: Boolean = false,
-    val temperaturesLoading: Boolean = false,
+    val level: CardState<LevelState> = CardState(),
+    val booster: CardState<Booster> = CardState(),
+    val temperatures: CardState<Temperatures> = CardState(),
+    val status: CardState<DeviceStatus> = CardState(),
     val message: String? = null,
 )
 
+/** Egy kártya helye az [UiState]-ben. */
+private class Card<T>(
+    val get: (UiState) -> CardState<T>,
+    val set: UiState.(CardState<T>) -> UiState,
+)
+
+private val levelCard = Card({ it.level }, { copy(level = it) })
+private val boosterCard = Card({ it.booster }, { copy(booster = it) })
+private val temperaturesCard = Card({ it.temperatures }, { copy(temperatures = it) })
+private val statusCard = Card({ it.status }, { copy(status = it) })
+
+/**
+ * Minden kártya külön kapcsolaton olvas. A készülékben egyetlen közös puffer van, ezért a
+ * műveletek sorban, egyesével futnak. A sort csak a fő szál kezeli.
+ */
 class HeliosViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    /** A készülékben egyetlen közös puffer van, ezért egyszerre csak egy művelet beszélhet vele. */
-    private val device = Mutex()
+    private val queue = ArrayDeque<suspend () -> Unit>()
+    private var worker: Job? = null
+
+    /** Címváltáskor nő; a régi címről még úton lévő válasz így felismerhető. */
+    private var generation = 0
 
     var ui by mutableStateOf(
         UiState(preferences.getString(KEY_ADDRESS, null)?.let(Address::parse) ?: Address.DEFAULT)
@@ -43,83 +68,119 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveAddress(address: Address) {
         preferences.edit { putString(KEY_ADDRESS, address.toString()) }
-        // A régi címről még úton lévő válaszok már nem érdekesek.
-        viewModelScope.coroutineContext.cancelChildren()
+        generation++
+        queue.clear()
         ui = UiState(address)
         refresh()
     }
 
-    fun refresh() = run(status = true, temperatures = true) { readAll() }
+    /** Minden kártya, a képernyő sorrendjében. */
+    fun refresh() {
+        ui = ui.copy(message = null)
+        enqueue(levelCard) { readLevel() }
+        enqueue(boosterCard) { readBooster() }
+        enqueue(temperaturesCard) { readTemperatures() }
+        enqueue(statusCard) { readStatus() }
+    }
 
     fun refreshTemperatures() {
-        if (ui.status == null) {
-            // Hiba után az állapot is hiányzik: ha a készülék újra elérhető, az is töltődjön be.
+        if (ui.level.value == null && !ui.level.loading) {
+            // Hiba után a többi kártya is üres: ha a készülék újra elérhető, azok is töltődjenek be.
             refresh()
         } else {
-            run(temperatures = true) { HeliosReading(temperatures = readTemperatures()) }
+            ui = ui.copy(message = null)
+            enqueue(temperaturesCard, urgent = true) { readTemperatures() }
         }
     }
 
-    fun setLevel(level: Int) = change({ it.manual && it.level == level }) { setLevel(level) }
+    fun setLevel(level: Int) = change(levelCard, { it.manual && it.level == level }) { setLevel(level) }
 
     fun startBooster(level: Int, minutes: Int) =
-        change({ it.booster.running && it.booster.level == level && it.booster.minutes == minutes }) {
+        change(boosterCard, { it.running && it.level == level && it.minutes == minutes }, ::reloadLevel) {
             startBooster(level, minutes)
         }
 
-    fun stopBooster() = change({ !it.booster.running }) { stopBooster() }
+    fun stopBooster() = change(boosterCard, { !it.running }, ::reloadLevel) { stopBooster() }
 
-    /** Frissítés a háttérben, töltésjelzés nélkül. */
-    fun pollStatus() {
-        if (!ui.statusLoading) run { HeliosReading(status = readStatus()) }
-    }
+    /** A booster frissítése a háttérben, töltésjelzés nélkül. */
+    fun pollBooster() = enqueue(
+        boosterCard,
+        silent = true,
+        onSuccess = { if (!it.running) reloadLevel() },
+    ) { readBooster() }
+
+    /** A booster indulása és leállása a fokozatot is megváltoztathatja. */
+    private fun reloadLevel() = enqueue(levelCard, urgent = true) { readLevel() }
 
     /** Beállítás; az [accepted] azt nézi, hogy a készülék tényleg átvette-e. */
-    private fun change(accepted: (HeliosStatus) -> Boolean, action: HeliosClient.() -> HeliosStatus) =
-        run(status = true, accepted = accepted) { HeliosReading(status = action()) }
-
-    /** A [status] és a [temperatures] azt jelzi, melyik adat helyén látszódjon töltés az [action] alatt. */
-    private fun run(
-        status: Boolean = false,
-        temperatures: Boolean = false,
-        accepted: (HeliosStatus) -> Boolean = { true },
-        action: HeliosClient.() -> HeliosReading,
+    private fun <T> change(
+        card: Card<T>,
+        accepted: (T) -> Boolean,
+        then: () -> Unit = {},
+        action: HeliosClient.() -> T,
     ) {
-        if (status && ui.statusLoading || temperatures && ui.temperaturesLoading) return
-        val address = ui.address
-        ui = ui.copy(
-            statusLoading = ui.statusLoading || status,
-            temperaturesLoading = ui.temperaturesLoading || temperatures,
-            message = null,
+        ui = ui.copy(message = null)
+        enqueue(
+            card,
+            urgent = true,
+            onSuccess = {
+                if (!accepted(it)) ui = ui.copy(message = "A készülék nem vette át a beállítást")
+                then()
+            },
+            action = action,
         )
-        viewModelScope.launch {
-            val result = device.withLock {
-                withContext(Dispatchers.IO) {
-                    try {
-                        Result.success(HeliosClient(address.host, address.port).action())
-                    } catch (e: HeliosException) {
-                        Result.failure(e)
-                    }
+    }
+
+    /**
+     * Sorba teszi a kártya műveletét, ha arra a kártyára még nem vár másik.
+     * Az [urgent] a sor elejére kerül: a felhasználó kérése ne várja ki a többi kártyát.
+     */
+    private fun <T> enqueue(
+        card: Card<T>,
+        urgent: Boolean = false,
+        silent: Boolean = false,
+        onSuccess: (T) -> Unit = {},
+        action: HeliosClient.() -> T,
+    ) {
+        if (card.get(ui).loading) return
+        if (!silent) ui = card.set(ui, card.get(ui).copy(loading = true))
+
+        val task: suspend () -> Unit = {
+            val startedIn = generation
+            val address = ui.address
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(HeliosClient(address.host, address.port).action())
+                } catch (e: HeliosException) {
+                    Result.failure(e)
                 }
             }
-            val done = ui.copy(
-                statusLoading = ui.statusLoading && !status,
-                temperaturesLoading = ui.temperaturesLoading && !temperatures,
-            )
-            ui = result.fold(
-                onSuccess = { reading ->
-                    done.copy(
-                        status = reading.status ?: done.status,
-                        temperatures = reading.temperatures ?: done.temperatures,
-                        message = if (reading.status?.let(accepted) == false) {
-                            "A készülék nem vette át a beállítást"
+            if (generation == startedIn) {
+                // Csendes olvasás alatt új művelet is sorba állhatott: annak a töltésjelzése maradjon.
+                val loading = silent && card.get(ui).loading
+                result.fold(
+                    onSuccess = {
+                        ui = card.set(ui, CardState(it, loading))
+                        onSuccess(it)
+                    },
+                    onFailure = {
+                        Log.w("Helios", "Sikertelen művelet", it)
+                        if (it is HeliosUnreachableException) {
+                            // A többi kártya is csak időtúllépésre várna.
+                            queue.clear()
+                            ui = UiState(address, message = it.message)
                         } else {
-                            done.message
-                        },
-                    )
-                },
-                onFailure = { done.copy(status = null, temperatures = null, message = it.message) },
-            )
+                            ui = card.set(ui, CardState(null, loading)).copy(message = it.message)
+                        }
+                    },
+                )
+            }
+        }
+        if (urgent) queue.addFirst(task) else queue.addLast(task)
+        if (worker?.isActive != true) {
+            worker = viewModelScope.launch {
+                while (true) (queue.removeFirstOrNull() ?: break)()
+            }
         }
     }
 

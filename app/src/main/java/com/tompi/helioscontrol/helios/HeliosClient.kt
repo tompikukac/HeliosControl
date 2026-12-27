@@ -5,8 +5,14 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 
-/** A készülék nem érhető el, vagy nem értelmezhető választ adott. */
-class HeliosException(message: String, cause: Throwable? = null) : IOException(message, cause)
+/** A művelet nem sikerült, például mert a készülék nem értelmezhető választ adott. */
+open class HeliosException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/** Nincs kapcsolat a készülékkel, vagy nem válaszol. */
+class HeliosUnreachableException(message: String, cause: Throwable) : HeliosException(message, cause)
+
+/** A már felépült kapcsolat szakadt meg. */
+private class ConnectionLostException(cause: IOException) : IOException(cause)
 
 /** Egy olvasható változó; [maxChars] az érték legnagyobb hossza a Helios leírása szerint. */
 private enum class Variable(val id: String, val maxChars: Int) {
@@ -34,60 +40,120 @@ private enum class Variable(val id: String, val maxChars: Int) {
 class HeliosClient(
     private val host: String,
     private val port: Int = DEFAULT_PORT,
-    private val timeoutMs: Int = 4_000,
+    private val timeoutMs: Int = 2_000,
+    private val connectTimeoutMs: Int = 1_500,
     private val retryDelayMs: Long = 250,
 ) {
-    /** Mindent egyetlen kapcsolaton olvas. */
-    fun readAll(): HeliosReading = session {
-        // A hőmérséklet az első, mert az állapot végén a bypass olvasása megszakíthatja a kapcsolatot.
-        val temperatures = readTemperatures()
-        HeliosReading(readStatus(), temperatures)
+    fun readLevel(): LevelState = session { readLevel() }
+
+    fun readBooster(): Booster = session { readBooster() }
+
+    fun readTemperatures(): Temperatures = session {
+        Temperatures(
+            outdoor = readTemperature(Variable.OUTDOOR),
+            supply = readTemperature(Variable.SUPPLY),
+            extract = readTemperature(Variable.EXTRACT),
+            exhaust = readTemperature(Variable.EXHAUST),
+        )
     }
 
-    fun readTemperatures(): Temperatures = session { readTemperatures() }
-
-    fun readStatus(): HeliosStatus = session { readStatus() }
+    fun readStatus(): DeviceStatus = session {
+        DeviceStatus(
+            errorCode = readLong(Variable.ERROR_CODE),
+            // A v02119 nincs benne a hivatalos leírásban: ha a készülék nem ismeri, a hibakód attól még jó.
+            bypassOpen = try {
+                readFlag(Variable.BYPASS)
+            } catch (_: HeliosException) {
+                null
+            },
+        )
+    }
 
     /** Kézi módba vált, beállítja a fokozatot, és a visszaolvasott állapotot adja. */
-    fun setLevel(level: Int): HeliosStatus {
+    fun setLevel(level: Int): LevelState {
         require(level in LEVELS) { "A fokozat csak 0 és 4 közötti lehet: $level" }
         return session {
             write(Variable.MODE, 1)
             write(Variable.LEVEL, level)
-            readStatusUntil { it.manual && it.level == level }
+            readUntil({ it.manual && it.level == level }) { readLevel() }
         }
     }
 
     /** Beállítja a booster fokozatát és idejét, majd elindítja. */
-    fun startBooster(level: Int, minutes: Int): HeliosStatus {
+    fun startBooster(level: Int, minutes: Int): Booster {
         require(level in BOOSTER_LEVELS) { "A booster fokozata csak 1 és 4 közötti lehet: $level" }
         require(minutes in BOOSTER_MINUTES) { "A booster ideje csak 5 és 180 perc közötti lehet: $minutes" }
         return session {
             write(Variable.BOOSTER_LEVEL, level)
             write(Variable.BOOSTER_MINUTES, minutes)
             write(Variable.BOOSTER, 1)
-            readStatusUntil { it.booster.running && it.booster.level == level && it.booster.minutes == minutes }
+            readUntil({ it.running && it.level == level && it.minutes == minutes }) { readBooster() }
         }
     }
 
-    fun stopBooster(): HeliosStatus = session {
+    fun stopBooster(): Booster = session {
         write(Variable.BOOSTER, 0)
-        readStatusUntil { !it.booster.running }
+        readUntil({ !it.running }) { readBooster() }
     }
 
+    /**
+     * Ha a kapcsolat menet közben szakad meg, egyszer elölről kezdi az egészet. Írásnál is
+     * megismételhető, mert minden parancs konkrét értéket állít be.
+     */
     private fun <T> session(block: Session.() -> T): T =
         try {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), timeoutMs)
-                socket.soTimeout = timeoutMs
-                socket.tcpNoDelay = true
-                Session(socket).block()
+            try {
+                runSession(block)
+            } catch (e: ConnectionLostException) {
+                Thread.sleep(retryDelayMs)
+                runSession(block)
             }
         } catch (e: HeliosException) {
             throw e
         } catch (e: IOException) {
-            throw HeliosException("A készülék nem elérhető ($host)", e)
+            throw HeliosUnreachableException("A készülék nem elérhető ($host)", e)
         }
+
+    private fun <T> runSession(block: Session.() -> T): T =
+        connect().use { socket ->
+            try {
+                socket.soTimeout = timeoutMs
+                socket.tcpNoDelay = true
+                Session(socket).block()
+            } catch (e: HeliosException) {
+                throw e
+            } catch (e: IOException) {
+                throw ConnectionLostException(e)
+            }
+        }
+
+    /**
+     * A wifi ébredésekor az első kapcsolódás elveszhet, ezért egyre hosszabb szünetekkel újrapróbálja.
+     * Ilyenkor még semmi nem ment el a készüléknek, így az írásoknál is biztonságos.
+     */
+    private fun connect(): Socket {
+        var pause = retryDelayMs
+        repeat(CONNECT_ATTEMPTS - 1) {
+            try {
+                return openSocket()
+            } catch (_: IOException) {
+                Thread.sleep(pause)
+                pause *= 2
+            }
+        }
+        return openSocket()
+    }
+
+    private fun openSocket(): Socket {
+        val socket = Socket()
+        try {
+            socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
+            return socket
+        } catch (e: IOException) {
+            socket.close()
+            throw e
+        }
+    }
 
     private inner class Session(socket: Socket) {
         private val input = DataInputStream(socket.getInputStream().buffered())
@@ -95,50 +161,41 @@ class HeliosClient(
         private var transaction = 0
 
         /** A készülék kis késéssel is átveheti az írást, ezért eltéréskor egyszer újraolvas. */
-        fun readStatusUntil(accepted: (HeliosStatus) -> Boolean): HeliosStatus {
-            val status = readStatus()
-            if (accepted(status)) return status
+        fun <T> readUntil(accepted: (T) -> Boolean, read: () -> T): T {
+            val value = read()
+            if (accepted(value)) return value
             Thread.sleep(retryDelayMs)
-            return readStatus()
+            return read()
         }
 
-        fun readTemperatures() = Temperatures(
-            outdoor = readTemperature(Variable.OUTDOOR),
-            supply = readTemperature(Variable.SUPPLY),
-            extract = readTemperature(Variable.EXTRACT),
-            exhaust = readTemperature(Variable.EXHAUST),
+        fun readLevel() = LevelState(
+            level = readInt(Variable.LEVEL, LEVELS),
+            manual = readFlag(Variable.MODE),
+            quiet = readFlag(Variable.QUIET),
         )
 
-        fun readStatus() = HeliosStatus(
-            manual = readFlag(Variable.MODE),
-            level = readInt(Variable.LEVEL, LEVELS),
-            booster = Booster(
-                running = readFlag(Variable.BOOSTER),
-                remainingMinutes = readInt(Variable.BOOSTER_REMAINING, 0..999),
-                level = readInt(Variable.BOOSTER_LEVEL, LEVELS),
-                minutes = readInt(Variable.BOOSTER_MINUTES, 0..999),
-            ),
-            quiet = readFlag(Variable.QUIET),
-            errorCode = read(Variable.ERROR_CODE).let { it.toLongOrNull() ?: invalid(Variable.ERROR_CODE, it) },
-            // A v02119 nincs benne a hivatalos leírásban: ha a készülék hibát ad rá, vagy nem válaszol,
-            // a többi adat attól még jó. Ezért ez az utolsó olvasás a kapcsolaton.
-            bypassOpen = try {
-                readFlag(Variable.BYPASS)
-            } catch (_: IOException) {
-                null
-            }
+        fun readBooster() = Booster(
+            running = readFlag(Variable.BOOSTER),
+            remainingMinutes = readInt(Variable.BOOSTER_REMAINING, 0..999),
+            level = readInt(Variable.BOOSTER_LEVEL, LEVELS),
+            minutes = readInt(Variable.BOOSTER_MINUTES, 0..999),
         )
 
         fun write(variable: Variable, value: Int) = sendText("${variable.id}=$value")
 
-        private fun readFlag(variable: Variable) = readInt(variable, 0..1) == 1
+        fun readFlag(variable: Variable) = readInt(variable, 0..1) == 1
+
+        fun readLong(variable: Variable): Long {
+            val text = read(variable)
+            return text.toLongOrNull() ?: invalid(variable, text)
+        }
 
         private fun readInt(variable: Variable, allowed: IntRange): Int {
             val text = read(variable)
             return text.toIntOrNull()?.takeIf { it in allowed } ?: invalid(variable, text)
         }
 
-        private fun readTemperature(variable: Variable): Double? {
+        fun readTemperature(variable: Variable): Double? {
             val text = read(variable)
             val value = text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: invalid(variable, text)
             return value.takeIf { it < NO_SENSOR }
@@ -215,6 +272,7 @@ class HeliosClient(
         private const val READ_REGISTERS: Byte = 3
         private const val WRITE_REGISTERS: Byte = 16
         private const val MAX_RETRIES = 2
+        private const val CONNECT_ATTEMPTS = 4
         private const val NO_SENSOR = 9999.0
     }
 }

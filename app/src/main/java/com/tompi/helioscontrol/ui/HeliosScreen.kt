@@ -49,11 +49,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tompi.helioscontrol.Address
+import com.tompi.helioscontrol.CardState
 import com.tompi.helioscontrol.R
 import com.tompi.helioscontrol.UiState
 import com.tompi.helioscontrol.helios.Booster
+import com.tompi.helioscontrol.helios.DeviceStatus
 import com.tompi.helioscontrol.helios.HeliosClient
-import com.tompi.helioscontrol.helios.HeliosStatus
+import com.tompi.helioscontrol.helios.LevelState
 import com.tompi.helioscontrol.helios.Temperatures
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
 import java.util.Locale
@@ -115,45 +117,45 @@ fun HeliosScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ui.message?.let { WarningCard(it) }
-                val errorCode = ui.status?.errorCode ?: 0
+                val errorCode = ui.status.value?.errorCode ?: 0
                 if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
-                val status = ui.status.takeUnless { ui.statusLoading }
-                LevelSection(status, ui.statusLoading, onLevel)
-                BoosterSection(ui.status?.booster, ui.statusLoading, onStartBooster, onStopBooster)
-                TemperatureSection(
-                    ui.temperatures.takeUnless { ui.temperaturesLoading },
-                    ui.temperaturesLoading,
-                    onRefreshTemperatures,
-                )
-                StatusSection(status, ui.statusLoading)
+                LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel)
+                BoosterSection(ui.booster, onStartBooster, onStopBooster)
+                TemperatureSection(ui.temperatures, onRefreshTemperatures)
+                StatusSection(ui.status)
             }
         }
     }
 }
 
-/** A váz mindig látszik; [state] null, amíg nincs érvényes adat (töltéskor vagy hiba után). */
+/** A kártyák váza mindig látszik; ez null, amíg nincs friss adat (töltéskor vagy hiba után). */
+private fun <T> CardState<T>.fresh(): T? = value.takeUnless { loading }
+
 @Composable
-private fun LevelSection(state: HeliosStatus?, loading: Boolean, onLevel: (Int) -> Unit) {
+private fun LevelSection(card: CardState<LevelState>, boosterRunning: Boolean, onLevel: (Int) -> Unit) {
+    val state = card.fresh()
     Section("Fokozat") {
         Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, state != null, onLevel) { "$it. fokozat" }
         Value(
             state?.let {
                 when {
-                    it.booster.running -> "A booster felülírhatja a fokozatot."
+                    boosterRunning -> "A booster felülírhatja a fokozatot."
                     it.quiet -> "A csendes mód felülírhatja a fokozatot."
                     else -> ""
                 }
             },
-            loading,
+            card.loading,
             MaterialTheme.typography.bodyMedium,
         )
     }
 }
 
-/** A [last] töltés közben is megmarad, hogy a kártya ne váltson alakot, és a beállítás ne vesszen el. */
 @Composable
-private fun BoosterSection(last: Booster?, loading: Boolean, onStart: (Int, Int) -> Unit, onStop: () -> Unit) {
-    val state = last.takeUnless { loading }
+private fun BoosterSection(card: CardState<Booster>, onStart: (Int, Int) -> Unit, onStop: () -> Unit) {
+    val loading = card.loading
+    val state = card.fresh()
+    // Töltés közben is megmarad, hogy a kártya ne váltson alakot, és a beállítás ne vesszen el.
+    val last = card.value
     if (last?.running == true) {
         Section("Booster", action = { Text("Fut", color = MaterialTheme.colorScheme.primary) }) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -205,7 +207,9 @@ private fun boosterStep(minutes: Float): Int =
     ((minutes / 5).roundToInt() * 5).coerceIn(HeliosClient.BOOSTER_MINUTES)
 
 @Composable
-private fun TemperatureSection(state: Temperatures?, loading: Boolean, onRefresh: () -> Unit) {
+private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> Unit) {
+    val loading = card.loading
+    val state = card.fresh()
     Section(
         title = "Hőmérsékletek",
         action = {
@@ -227,7 +231,9 @@ private fun TemperatureSection(state: Temperatures?, loading: Boolean, onRefresh
 }
 
 @Composable
-private fun StatusSection(state: HeliosStatus?, loading: Boolean) {
+private fun StatusSection(card: CardState<DeviceStatus>) {
+    val loading = card.loading
+    val state = card.fresh()
     Section("Állapot") {
         ValueRow(
             "Bypass",
@@ -322,11 +328,10 @@ private fun HeliosScreenPreview() {
         HeliosScreen(
             ui = UiState(
                 address = Address.DEFAULT,
-                status = HeliosStatus(
-                    manual = false, level = 2, booster = Booster(running = false, remainingMinutes = 0, level = 4, minutes = 100),
-                    quiet = false, errorCode = 0, bypassOpen = false,
-                ),
-                temperatures = Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0),
+                level = CardState(LevelState(level = 2, manual = true, quiet = false)),
+                booster = CardState(Booster(running = false, remainingMinutes = 0, level = 4, minutes = 100)),
+                temperatures = CardState(Temperatures(outdoor = 5.3, supply = 18.9, extract = 21.4, exhaust = 8.0)),
+                status = CardState(loading = true),
             ),
             onRefresh = {}, onRefreshTemperatures = {}, onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )

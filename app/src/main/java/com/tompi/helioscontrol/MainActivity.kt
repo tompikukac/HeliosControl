@@ -37,10 +37,10 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                snapshotFlow { viewModel.ui.status?.booster?.running == true }.collectLatest { running ->
+                snapshotFlow { viewModel.ui.booster.value?.running == true }.collectLatest { running ->
                     while (running) {
                         delay(BOOSTER_POLL_MS)
-                        viewModel.pollStatus()
+                        viewModel.pollBooster()
                     }
                 }
             }

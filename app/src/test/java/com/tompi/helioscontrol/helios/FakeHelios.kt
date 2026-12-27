@@ -9,7 +9,7 @@ import java.net.Socket
 import kotlin.concurrent.thread
 
 /** Szimulált készülék: egyetlen közös pufferrel, mint az igazi. */
-class FakeHelios : AutoCloseable {
+class FakeHelios(port: Int = 0) : AutoCloseable {
     val variables = mutableMapOf(
         "v00101" to "0", "v00102" to "2", "v00104" to "5.3", "v00105" to "18.9",
         "v00106" to "-1.5", "v00107" to "21.4", "v00094" to "0", "v00093" to "0",
@@ -26,8 +26,11 @@ class FakeHelios : AutoCloseable {
     var collisions = 0
     var ignoreWrites = false
 
+    /** Ennyi kapcsolatot bont az ötödik kérésnél. */
+    var drops = 0
+
     private var buffer = ""
-    private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(port, 5, InetAddress.getLoopbackAddress())
     val port get() = server.localPort
 
     init {
@@ -42,10 +45,15 @@ class FakeHelios : AutoCloseable {
 
     private fun serve(socket: Socket) {
         val input = DataInputStream(socket.getInputStream())
+        var handled = 0
         try {
             while (true) {
                 val header = ByteArray(6).also(input::readFully)
                 val body = ByteArray(header[5].toInt()).also(input::readFully)
+                if (drops > 0 && ++handled == 5) {
+                    drops--
+                    return
+                }
                 requests += (header + body).joinToString(" ") { "%02X".format(it) }
                 val answer = byteArrayOf(body[0]) + handle(body.drop(1).toByteArray())
                 socket.getOutputStream().write(header.copyOf(5) + answer.size.toByte() + answer)
