@@ -5,6 +5,7 @@
     <string name="settings_address">A szellőztető IP-címe</string>
     <string name="settings_address_invalid">Érvénytelen cím</string>
     <string name="error_unreachable">A készülék nem elérhető (%1$s)</string>
+    <string name="error_no_wifi">Nincs wifi. A szellőztető csak az otthoni hálózatról érhető el.</string>
     <string name="error_busy">A készülék foglalt, másik program is használja</string>
     <string name="error_response">Váratlan válasz a készüléktől</string>
     <string name="error_not_accepted">A készülék nem vette át a beállítást</string>

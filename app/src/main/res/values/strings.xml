@@ -7,6 +7,7 @@
     <string name="settings_address">Ventilation unit IP address</string>
     <string name="settings_address_invalid">Invalid address</string>
     <string name="error_unreachable">The unit is unreachable (%1$s)</string>
+    <string name="error_no_wifi">No Wi-Fi. The unit can only be reached from the home network.</string>
     <string name="error_busy">The unit is busy, another program is using it</string>
     <string name="error_response">Unexpected response from the unit</string>
     <string name="error_not_accepted">The unit did not accept the setting</string>

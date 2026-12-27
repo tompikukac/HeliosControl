@@ -2,6 +2,8 @@ package com.tompi.helioscontrol
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -236,7 +238,8 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
                             queue.clear()
                             ui = UiState(
                                 address,
-                                message = UiMessage(R.string.error_unreachable, address.host),
+                                message = if (hasLocalNetwork()) UiMessage(R.string.error_unreachable, address.host)
+                                else UiMessage(R.string.error_no_wifi),
                                 sdCardWarningHidden = ui.sdCardWarningHidden,
                             )
                         } else {
@@ -256,6 +259,17 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
             worker = viewModelScope.launch(Dispatchers.Main) {
                 while (true) (queue.removeFirstOrNull() ?: break)()
             }
+        }
+    }
+
+    /** Van-e olyan hálózat (wifi, kábel vagy VPN), amelyen az otthoni készülék elérhető lehet. */
+    @Suppress("DEPRECATION") // csak egy pillanatnyi állapot kell, nem folyamatos figyelés
+    private fun hasLocalNetwork(): Boolean {
+        val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        return connectivity.allNetworks.mapNotNull(connectivity::getNetworkCapabilities).any {
+            it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         }
     }
 
