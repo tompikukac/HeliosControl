@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
@@ -43,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -65,6 +67,7 @@ import com.tompi.helioscontrol.helios.LevelState
 import com.tompi.helioscontrol.helios.MonthDay
 import com.tompi.helioscontrol.helios.Temperatures
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
+import com.tompi.helioscontrol.ui.theme.headerColors
 import java.time.Month
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -101,6 +104,7 @@ fun HeliosScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.main_title)) },
+                colors = headerColors(),
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
@@ -184,7 +188,7 @@ private fun BoosterSection(
             title = stringResource(R.string.booster),
             action = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.booster_running), color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.booster_running), color = MaterialTheme.colorScheme.tertiary)
                     RefreshButton(stringResource(R.string.booster_refresh), loading, onRefresh)
                 }
             },
@@ -340,6 +344,7 @@ private fun RefreshButton(description: String, loading: Boolean, onClick: () -> 
         onClick = onClick,
         modifier = Modifier.height(24.dp).offset(x = 12.dp).requiredSize(48.dp),
         enabled = !loading,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
         Icon(painterResource(R.drawable.ic_refresh), contentDescription = description)
     }
@@ -379,6 +384,12 @@ private fun <T> Choice(
                 onClick = { onSelect(value) },
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
                 enabled = enabled,
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = MaterialTheme.colorScheme.primary,
+                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                    inactiveContainerColor = Color.Transparent,
+                    disabledInactiveContainerColor = Color.Transparent,
+                ),
                 icon = {},
                 modifier = Modifier.semantics { contentDescription = text },
             ) { Text(label) }
@@ -389,7 +400,7 @@ private fun <T> Choice(
 @Composable
 private fun ValueRow(label: String, value: String?, loading: Boolean) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(label)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Value(value, loading, MaterialTheme.typography.titleMedium)
     }
 }
