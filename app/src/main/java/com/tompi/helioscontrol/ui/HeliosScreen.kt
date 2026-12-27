@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -71,6 +73,7 @@ import com.tompi.helioscontrol.R
 import com.tompi.helioscontrol.UiState
 import com.tompi.helioscontrol.helios.Booster
 import com.tompi.helioscontrol.helios.Bypass
+import com.tompi.helioscontrol.helios.DeviceErrors
 import com.tompi.helioscontrol.helios.DeviceStatus
 import com.tompi.helioscontrol.helios.Filter
 import com.tompi.helioscontrol.helios.HeliosClient
@@ -93,6 +96,9 @@ fun HeliosScreen(
     onRefreshTemperatures: () -> Unit,
     onRefreshFilter: () -> Unit,
     onRefreshBypass: () -> Unit,
+    onRestartFilterTimer: () -> Unit,
+    onRefreshErrors: () -> Unit,
+    onClearErrors: () -> Unit,
     onRefreshStatus: () -> Unit,
     onHideSdCardWarning: () -> Unit,
     onLevel: (Int) -> Unit,
@@ -121,7 +127,7 @@ fun HeliosScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_house_fan), contentDescription = null, Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.main_title))
+                        Text(stringResource(R.string.app_name))
                     }
                 },
                 colors = headerColors(),
@@ -152,12 +158,13 @@ fun HeliosScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ui.message?.let { WarningCard(if (it.argument == null) stringResource(it.text) else stringResource(it.text, it.argument)) }
-                DeviceWarnings(ui.status.value, ui.filter.value, ui.sdCardWarningHidden, onHideSdCardWarning)
+                DeviceWarnings(ui.errors.value, ui.status.value, ui.filter.value, ui.sdCardWarningHidden, onHideSdCardWarning)
                 LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
                 BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
-                FilterSection(ui.filter, onRefreshFilter)
+                FilterSection(ui.filter, onRestartFilterTimer, onRefreshFilter)
                 BypassSection(ui.bypass, onRefreshBypass)
+                ErrorSection(ui.errors, onClearErrors, onRefreshErrors)
                 StatusSection(ui.status, onRefreshStatus)
             }
         }
@@ -312,12 +319,19 @@ private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> U
 }
 
 @Composable
-private fun FilterSection(card: CardState<Filter>, onRefresh: () -> Unit) {
+private fun FilterSection(card: CardState<Filter>, onRestartTimer: () -> Unit, onRefresh: () -> Unit) {
     Section(
         title = stringResource(R.string.filter),
         action = { RefreshButton(stringResource(R.string.filter_refresh), card.loading, onRefresh) },
     ) {
         ValueRow(stringResource(R.string.filter_change), card.fresh()?.let { filter(it.minutesLeft) }, card.loading)
+        ConfirmedButton(
+            text = stringResource(R.string.filter_changed),
+            question = stringResource(R.string.filter_changed_question),
+            explanation = stringResource(R.string.filter_changed_explanation),
+            enabled = card.fresh() != null,
+            onConfirm = onRestartTimer,
+        )
     }
 }
 
@@ -354,6 +368,69 @@ private fun BypassSection(card: CardState<Bypass>, onRefresh: () -> Unit) {
 }
 
 @Composable
+private fun ErrorSection(card: CardState<DeviceErrors>, onClear: () -> Unit, onRefresh: () -> Unit) {
+    Section(
+        title = stringResource(R.string.errors),
+        action = { RefreshButton(stringResource(R.string.errors_refresh), card.loading, onRefresh) },
+    ) {
+        ValueRow(
+            stringResource(R.string.error_code),
+            card.fresh()?.let { it.errors.joinToString().ifEmpty { stringResource(R.string.error_code_none) } },
+            card.loading,
+        )
+        // Töltés közben is megmarad, hogy a kártya ne váltson alakot.
+        if (card.value?.errors.orEmpty().isNotEmpty()) {
+            ConfirmedButton(
+                text = stringResource(R.string.errors_clear),
+                question = stringResource(R.string.errors_clear_question),
+                explanation = stringResource(R.string.errors_clear_explanation),
+                enabled = !card.loading,
+                onConfirm = onClear,
+            )
+        }
+    }
+}
+
+/** Gomb, amely csak megerősítés után hajtja végre a műveletet. */
+@Composable
+private fun ConfirmedButton(
+    text: String,
+    question: String,
+    explanation: String,
+    enabled: Boolean,
+    onConfirm: () -> Unit,
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val color = MaterialTheme.colorScheme.tertiary
+    OutlinedButton(
+        onClick = { asking = true },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+    ) { Text(text) }
+    if (asking) {
+        val buttonColors = ButtonDefaults.textButtonColors(contentColor = color)
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(question) },
+            text = { Text(explanation) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        asking = false
+                        onConfirm()
+                    },
+                    colors = buttonColors,
+                ) { Text(stringResource(R.string.yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { asking = false }, colors = buttonColors) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
 private fun StatusSection(card: CardState<DeviceStatus>, onRefresh: () -> Unit) {
     val loading = card.loading
     val state = card.fresh()
@@ -377,11 +454,6 @@ private fun StatusSection(card: CardState<DeviceStatus>, onRefresh: () -> Unit) 
         // Ugyanaz években és hónapokban, az órák alatt.
         ValueRow("", state?.let { yearsAndMonths(it.fanMinutes) }, loading)
         ValueRow(stringResource(R.string.preheater_operating_time), state?.let { hours(it.preheaterMinutes) }, loading)
-        ValueRow(
-            stringResource(R.string.error_code),
-            state?.let { if (it.errorCode == 0L) stringResource(R.string.error_code_none) else "${it.errorCode}" },
-            loading,
-        )
         ValueRow(stringResource(R.string.firmware), state?.firmware, loading)
     }
 }
@@ -465,17 +537,25 @@ private fun Value(text: String?, loading: Boolean, style: TextStyle) {
 
 /** A készülék hibái és teendői. Frissítés közben is látszanak, hogy a képernyő ne ugráljon. */
 @Composable
-private fun DeviceWarnings(status: DeviceStatus?, filter: Filter?, sdCardHidden: Boolean, onHideSdCard: () -> Unit) {
-    if (status != null) {
-        val errors = stringArrayResource(R.array.device_errors)
-        status.errors.forEach { WarningCard(stringResource(R.string.device_error, it, errors[it - 1])) }
-        status.warnings.forEach {
+private fun DeviceWarnings(
+    errors: DeviceErrors?,
+    status: DeviceStatus?,
+    filter: Filter?,
+    sdCardHidden: Boolean,
+    onHideSdCard: () -> Unit,
+) {
+    if (errors != null) {
+        val texts = stringArrayResource(R.array.device_errors)
+        errors.errors.forEach { WarningCard(stringResource(R.string.device_error, it, texts[it - 1])) }
+        errors.warnings.forEach {
             WarningCard(
                 if (it == HUMIDITY_SENSOR_WARNING) stringResource(R.string.warning_humidity_sensor)
                 else stringResource(R.string.warning_unknown, it)
             )
         }
-        if (status.sdCardWorn && !sdCardHidden) WarningCard(stringResource(R.string.warning_sd_card), onHideSdCard)
+    }
+    if (status?.sdCardWorn == true && !sdCardHidden) {
+        WarningCard(stringResource(R.string.warning_sd_card), onHideSdCard)
     }
     if (filter?.due == true) WarningCard(stringResource(R.string.warning_filter))
 }
@@ -556,7 +636,7 @@ private fun HeliosScreenPreview() {
                 status = CardState(loading = true),
             ),
             onRefresh = {}, onRefreshLevel = {}, onRefreshBooster = {}, onRefreshTemperatures = {}, onRefreshFilter = {},
-            onRefreshBypass = {}, onRefreshStatus = {}, onHideSdCardWarning = {},
+            onRestartFilterTimer = {}, onRefreshErrors = {}, onClearErrors = {}, onRefreshBypass = {}, onRefreshStatus = {}, onHideSdCardWarning = {},
             onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )
     }

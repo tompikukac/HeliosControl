@@ -20,7 +20,7 @@ class HeliosUnreachableException(message: String, cause: Throwable) : HeliosExce
 /** A már felépült kapcsolat szakadt meg. */
 private class ConnectionLostException(cause: IOException) : IOException(cause)
 
-/** Egy olvasható változó; [maxChars] az érték legnagyobb hossza a Helios leírása szerint. */
+/** Egy változó; [maxChars] az érték legnagyobb hossza a Helios leírása szerint. */
 private enum class Variable(val id: String, val maxChars: Int) {
     DEVICE_NAME("v00000", 31),
     MODE("v00101", 1),
@@ -41,6 +41,9 @@ private enum class Variable(val id: String, val maxChars: Int) {
     EXTRACT_RPM("v00349", 4),
     PREHEATER_PERCENT("v02117", 3),
     FILTER_MINUTES("v01033", 10),
+    FILTER_MONTHS("v01032", 2),
+    FILTER_RESET("v01034", 1),
+    ERROR_RESET("v01120", 1),
     FAN_MINUTES("v01103", 10),
     PREHEATER_MINUTES("v01105", 10),
     BYPASS_ROOM("v01035", 2),
@@ -78,7 +81,21 @@ class HeliosClient(
         )
     }
 
-    fun readFilter(): Filter = session { Filter(readLong(Variable.FILTER_MINUTES)) }
+    fun readFilter(): Filter = session { readFilter() }
+
+    /** Szűrőcsere után újraindítja a csere időzítőjét. */
+    fun restartFilterTimer(): Filter = session {
+        write(Variable.FILTER_RESET, 1)
+        readUntil({ it.justRestarted }, attempts = 4) { readFilter() }
+    }
+
+    fun readErrors(): DeviceErrors = session { readErrors() }
+
+    /** Törli a hibajelzéseket; ha egy hiba oka megmaradt, a készülék újra jelezheti. */
+    fun clearErrors(): DeviceErrors = session {
+        write(Variable.ERROR_RESET, 1)
+        readUntil({ it.errorCode == 0L }, attempts = 4) { readErrors() }
+    }
 
     fun readBypass(): Bypass = session {
         Bypass(
@@ -108,8 +125,6 @@ class HeliosClient(
             preheaterPercent = readInt(Variable.PREHEATER_PERCENT, 0..100),
             fanMinutes = readLong(Variable.FAN_MINUTES),
             preheaterMinutes = readLong(Variable.PREHEATER_MINUTES),
-            errorCode = readLong(Variable.ERROR_CODE),
-            warningCode = readLong(Variable.WARNING_CODE),
             sdCardWorn = read(Variable.DEVICE_NAME).contains("SD-Card", ignoreCase = true),
             firmware = read(Variable.FIRMWARE),
         )
@@ -206,13 +221,25 @@ class HeliosClient(
         private val output = socket.getOutputStream()
         private var transaction = 0
 
-        /** A készülék kis késéssel is átveheti az írást, ezért eltéréskor egyszer újraolvas. */
-        fun <T> readUntil(accepted: (T) -> Boolean, read: () -> T): T {
-            val value = read()
-            if (accepted(value)) return value
-            Thread.sleep(retryDelayMs)
+        /** A készülék kis késéssel is átveheti az írást, ezért eltéréskor újraolvas, összesen [attempts] alkalommal. */
+        fun <T> readUntil(accepted: (T) -> Boolean, attempts: Int = 2, read: () -> T): T {
+            repeat(attempts - 1) {
+                val value = read()
+                if (accepted(value)) return value
+                Thread.sleep(retryDelayMs)
+            }
             return read()
         }
+
+        fun readFilter() = Filter(
+            minutesLeft = readLong(Variable.FILTER_MINUTES),
+            intervalMonths = readInt(Variable.FILTER_MONTHS, 1..12),
+        )
+
+        fun readErrors() = DeviceErrors(
+            errorCode = readLong(Variable.ERROR_CODE),
+            warningCode = readLong(Variable.WARNING_CODE),
+        )
 
         fun readLevel() = LevelState(
             level = readInt(Variable.LEVEL, LEVELS),

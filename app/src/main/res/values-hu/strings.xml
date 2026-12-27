@@ -1,5 +1,4 @@
 <resources>
-    <string name="main_title">Szellőztető</string>
     <string name="settings">Beállítások</string>
     <string name="back">Vissza</string>
     <string name="save">Mentés</string>
@@ -14,7 +13,7 @@
     <string name="warning_unknown">Ismeretlen figyelmeztetés a készüléktől (%1$d)</string>
     <string name="warning_sd_card">A készülék a belső SD-kártyája cseréjét kéri (a vezérlésben van, kívülről nem látszik). Ez a Helios szervizének a feladata.</string>
     <string name="hide">Elrejtés</string>
-    <string name="warning_filter">Szűrőcsere esedékes. Csere után a készülék webes felületén nyugtázd.</string>
+    <string name="warning_filter">Szűrőcsere esedékes. Csere után koppints a Szűrő kártyán a „Szűrőcsere kész” gombra.</string>
     <!-- A Helios hibatáblázata, sorrendben az 1-estől a 32-esig. -->
     <string-array name="device_errors">
         <item>A befúvó ventilátor fordulatszáma hibás</item>
@@ -106,4 +105,15 @@
         <item quantity="one">%1$d hónap</item>
         <item quantity="other">%1$d hónap</item>
     </plurals>
+    <string name="filter_changed">Szűrőcsere kész</string>
+    <string name="filter_changed_question">Kicserélted a szűrőt?</string>
+    <string name="filter_changed_explanation">A szűrőcsere időzítője elölről indul.</string>
+    <string name="errors">Hibák</string>
+    <string name="errors_refresh">Hibák frissítése</string>
+    <string name="errors_clear">Hibák törlése</string>
+    <string name="errors_clear_question">Törlöd a hibákat?</string>
+    <string name="errors_clear_explanation">Ha egy hiba oka megmaradt, a készülék újra jelezheti.</string>
+    <string name="error_still_present">A készülék továbbra is hibát jelez</string>
+    <string name="yes">Igen</string>
+    <string name="cancel">Mégse</string>
 </resources>

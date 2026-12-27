@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tompi.helioscontrol.helios.Booster
 import com.tompi.helioscontrol.helios.Bypass
+import com.tompi.helioscontrol.helios.DeviceErrors
 import com.tompi.helioscontrol.helios.DeviceStatus
 import com.tompi.helioscontrol.helios.Filter
 import com.tompi.helioscontrol.helios.HeliosBusyException
@@ -42,13 +43,14 @@ data class UiState(
     val temperatures: CardState<Temperatures> = CardState(),
     val filter: CardState<Filter> = CardState(),
     val bypass: CardState<Bypass> = CardState(),
+    val errors: CardState<DeviceErrors> = CardState(),
     val status: CardState<DeviceStatus> = CardState(),
     val message: UiMessage? = null,
     /** A felhasználó elrejtette az SD-kártya figyelmeztetését. */
     val sdCardWarningHidden: Boolean = false,
 ) {
     val isEmpty: Boolean
-        get() = listOf(level, booster, temperatures, filter, bypass, status).all { it.value == null && !it.loading }
+        get() = listOf(level, booster, temperatures, filter, bypass, errors, status).all { it.value == null && !it.loading }
 }
 
 /** Egy kártya helye az [UiState]-ben. */
@@ -62,6 +64,7 @@ private val boosterCard = Card({ it.booster }, { copy(booster = it) })
 private val temperaturesCard = Card({ it.temperatures }, { copy(temperatures = it) })
 private val filterCard = Card({ it.filter }, { copy(filter = it) })
 private val bypassCard = Card({ it.bypass }, { copy(bypass = it) })
+private val errorsCard = Card({ it.errors }, { copy(errors = it) })
 private val statusCard = Card({ it.status }, { copy(status = it) })
 
 /**
@@ -106,6 +109,7 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         enqueue(temperaturesCard) { readTemperatures() }
         enqueue(filterCard) { readFilter() }
         enqueue(bypassCard) { readBypass() }
+        enqueue(errorsCard) { readErrors() }
         loadStatus()
     }
 
@@ -118,6 +122,8 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshFilter() = refreshCard { enqueue(filterCard, urgent = true) { readFilter() } }
 
     fun refreshBypass() = refreshCard { enqueue(bypassCard, urgent = true) { readBypass() } }
+
+    fun refreshErrors() = refreshCard { enqueue(errorsCard, urgent = true) { readErrors() } }
 
     fun refreshStatus() = refreshCard { loadStatus(urgent = true) }
 
@@ -154,6 +160,11 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stopBooster() = change(boosterCard, { !it.running }, ::reloadLevel) { stopBooster() }
 
+    fun restartFilterTimer() = change(filterCard, { it.justRestarted }) { restartFilterTimer() }
+
+    fun clearErrors() =
+        change(errorsCard, { it.errorCode == 0L }, rejected = R.string.error_still_present) { clearErrors() }
+
     /** A booster frissítése a háttérben, töltésjelzés nélkül. */
     fun pollBooster() = enqueue(
         boosterCard,
@@ -169,6 +180,7 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         card: Card<T>,
         accepted: (T) -> Boolean,
         then: () -> Unit = {},
+        @StringRes rejected: Int = R.string.error_not_accepted,
         action: HeliosClient.() -> T,
     ) {
         ui = ui.copy(message = null)
@@ -176,7 +188,7 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
             card,
             urgent = true,
             onSuccess = {
-                if (!accepted(it)) ui = ui.copy(message = UiMessage(R.string.error_not_accepted))
+                if (!accepted(it)) ui = ui.copy(message = UiMessage(rejected))
                 then()
             },
             action = action,

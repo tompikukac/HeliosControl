@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name" translatable="false">Helios</string>
-    <string name="main_title">Ventilation</string>
     <string name="no_value" translatable="false">–</string>
     <string name="settings">Settings</string>
     <string name="back">Back</string>
@@ -16,7 +15,7 @@
     <string name="warning_unknown">Unknown unit warning (%1$d)</string>
     <string name="warning_sd_card">The unit is asking for its internal SD card to be replaced (it is inside the controller, not visible from outside). This is a job for Helios service.</string>
     <string name="hide">Hide</string>
-    <string name="warning_filter">Filter change due. After changing it, confirm it in the unit\'s web interface.</string>
+    <string name="warning_filter">Filter change due. After changing it, tap \"Filter changed\" on the Filter card.</string>
     <!-- A Helios hibatáblázata, sorrendben az 1-estől a 32-esig. -->
     <string-array name="device_errors">
         <item>Supply fan speed fault</item>
@@ -116,4 +115,15 @@
         <item quantity="one">%1$d month</item>
         <item quantity="other">%1$d months</item>
     </plurals>
+    <string name="filter_changed">Filter changed</string>
+    <string name="filter_changed_question">Have you changed the filter?</string>
+    <string name="filter_changed_explanation">The filter change timer will start again from the beginning.</string>
+    <string name="errors">Errors</string>
+    <string name="errors_refresh">Refresh errors</string>
+    <string name="errors_clear">Clear errors</string>
+    <string name="errors_clear_question">Clear the errors?</string>
+    <string name="errors_clear_explanation">If the cause of an error is still there, the unit may report it again.</string>
+    <string name="error_still_present">The unit still reports an error</string>
+    <string name="yes">Yes</string>
+    <string name="cancel">Cancel</string>
 </resources>

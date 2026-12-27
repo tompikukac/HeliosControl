@@ -17,7 +17,7 @@ class FakeHelios(port: Int = 0) : AutoCloseable {
         "v00348" to "851", "v00349" to "867", "v02117" to "0", "v01033" to "259199",
         "v01103" to "5612235", "v01105" to "17957", "v01035" to "24", "v01036" to "18",
         "v02120" to "1", "v02121" to "6", "v02128" to "30", "v02129" to "9", "v01101" to "2.27",
-        "v00000" to "KWL", "v01124" to "0",
+        "v00000" to "KWL", "v01124" to "0", "v01032" to "6",
         "v00099" to "0", "v01123" to "0", "v02119" to "0",
     )
     val requests = mutableListOf<String>()
@@ -72,7 +72,11 @@ class FakeHelios(port: Int = 0) : AutoCloseable {
             buffer = String(pdu, 6, pdu.size - 6, Charsets.US_ASCII).trimEnd('\u0000')
             if ('=' in buffer) {
                 writes += buffer
-                if (!ignoreWrites) variables[buffer.substringBefore('=')] = buffer.substringAfter('=')
+                if (!ignoreWrites) {
+                    variables[buffer.substringBefore('=')] = buffer.substringAfter('=')
+                    if (buffer == "v01034=1") variables["v01033"] = "259199"
+                    if (buffer == "v01120=1") variables["v01123"] = "0"
+                }
             } else {
                 names += buffer
             }

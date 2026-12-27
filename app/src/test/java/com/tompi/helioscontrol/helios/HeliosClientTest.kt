@@ -20,11 +20,38 @@ class HeliosClientTest {
         device.variables["v00000"] = "Please change the SD-Card"
         device.variables["v01033"] = "0"
 
-        val status = client.readStatus()
-        assertEquals(listOf(2, 10, 32), status.errors)
-        assertEquals(listOf(1), status.warnings)
-        assertEquals(true, status.sdCardWorn)
+        val errors = client.readErrors()
+        assertEquals(listOf(2, 10, 32), errors.errors)
+        assertEquals(listOf(1), errors.warnings)
+        assertEquals(true, client.readStatus().sdCardWorn)
         assertEquals(true, client.readFilter().due)
+    }
+
+    @Test
+    fun filterTimerIsRestarted() {
+        device.variables["v01033"] = "0"
+        assertEquals(false, client.readFilter().justRestarted)
+
+        assertEquals(true, client.restartFilterTimer().justRestarted)
+        assertEquals(listOf("v01034=1"), device.writes)
+    }
+
+    @Test
+    fun errorsAreCleared() {
+        device.variables["v01123"] = "514"
+
+        assertEquals(0L, client.clearErrors().errorCode)
+        assertEquals(listOf("v01120=1"), device.writes)
+    }
+
+    @Test
+    fun persistentErrorAndIgnoredFilterResetAreReported() {
+        device.variables["v01123"] = "2"
+        device.variables["v01033"] = "0"
+        device.ignoreWrites = true
+
+        assertEquals(listOf(2), client.clearErrors().errors)
+        assertEquals(false, client.restartFilterTimer().justRestarted)
     }
 
     private val bypass = Bypass(
@@ -49,8 +76,8 @@ class HeliosClientTest {
         )
         assertNames("v00104", "v00105", "v00107", "v00106")
 
-        assertEquals(Filter(minutesLeft = 259_199), client.readFilter())
-        assertNames("v01033")
+        assertEquals(Filter(minutesLeft = 259_199, intervalMonths = 6), client.readFilter())
+        assertNames("v01033", "v01032")
 
         assertEquals(bypass, client.readBypass())
         assertNames("v02119", "v01035", "v01036", "v02120", "v02121", "v02128", "v02129")
@@ -58,12 +85,15 @@ class HeliosClientTest {
         assertEquals(
             DeviceStatus(
                 supplyRpm = 851, extractRpm = 867, preheaterPercent = 0,
-                fanMinutes = 5_612_235, preheaterMinutes = 17_957, errorCode = 0,
-                warningCode = 0, sdCardWorn = false, firmware = "2.27",
+                fanMinutes = 5_612_235, preheaterMinutes = 17_957,
+                sdCardWorn = false, firmware = "2.27",
             ),
             client.readStatus(),
         )
-        assertNames("v00348", "v00349", "v02117", "v01103", "v01105", "v01123", "v01124", "v00000", "v01101")
+        assertNames("v00348", "v00349", "v02117", "v01103", "v01105", "v00000", "v01101")
+
+        assertEquals(DeviceErrors(errorCode = 0, warningCode = 0), client.readErrors())
+        assertNames("v01123", "v01124")
 
         assertEquals(emptyList<String>(), device.writes)
     }
