@@ -17,7 +17,7 @@ class FakeHelios(port: Int = 0) : AutoCloseable {
         "v00348" to "851", "v00349" to "867", "v02117" to "0", "v01033" to "259199",
         "v01103" to "5612235", "v01105" to "17957", "v01035" to "24", "v01036" to "18",
         "v02120" to "1", "v02121" to "6", "v02128" to "30", "v02129" to "9", "v01101" to "2.27",
-       
+        "v00000" to "KWL", "v01124" to "0",
         "v00099" to "0", "v01123" to "0", "v02119" to "0",
     )
     val requests = mutableListOf<String>()
@@ -79,7 +79,7 @@ class FakeHelios(port: Int = 0) : AutoCloseable {
             return pdu.copyOf(5)
         }
         val name = if (collisions > 0) "v00000".also { collisions-- } else buffer
-        val value = if (name == "v00000") "KWL" else variables[name] ?: return byteArrayOf(0x83.toByte(), 2)
+        val value = variables[name] ?: return byteArrayOf(0x83.toByte(), 2)
         val size = pdu[4] * 2
         return byteArrayOf(3, size.toByte()) + "$name=$value".toByteArray().copyOf(size)
     }

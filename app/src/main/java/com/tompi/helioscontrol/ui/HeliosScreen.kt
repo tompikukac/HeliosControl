@@ -32,12 +32,14 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,6 +94,7 @@ fun HeliosScreen(
     onRefreshFilter: () -> Unit,
     onRefreshBypass: () -> Unit,
     onRefreshStatus: () -> Unit,
+    onHideSdCardWarning: () -> Unit,
     onLevel: (Int) -> Unit,
     onStartBooster: (level: Int, minutes: Int) -> Unit,
     onStopBooster: () -> Unit,
@@ -148,8 +152,7 @@ fun HeliosScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ui.message?.let { WarningCard(if (it.argument == null) stringResource(it.text) else stringResource(it.text, it.argument)) }
-                val errorCode = ui.status.value?.errorCode ?: 0
-                if (errorCode != 0L) WarningCard(stringResource(R.string.device_error, errorCode))
+                DeviceWarnings(ui.status.value, ui.filter.value, ui.sdCardWarningHidden, onHideSdCardWarning)
                 LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
                 BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
@@ -460,15 +463,45 @@ private fun Value(text: String?, loading: Boolean, style: TextStyle) {
     }
 }
 
+/** A készülék hibái és teendői. Frissítés közben is látszanak, hogy a képernyő ne ugráljon. */
 @Composable
-private fun WarningCard(text: String) {
+private fun DeviceWarnings(status: DeviceStatus?, filter: Filter?, sdCardHidden: Boolean, onHideSdCard: () -> Unit) {
+    if (status != null) {
+        val errors = stringArrayResource(R.array.device_errors)
+        status.errors.forEach { WarningCard(stringResource(R.string.device_error, it, errors[it - 1])) }
+        status.warnings.forEach {
+            WarningCard(
+                if (it == HUMIDITY_SENSOR_WARNING) stringResource(R.string.warning_humidity_sensor)
+                else stringResource(R.string.warning_unknown, it)
+            )
+        }
+        if (status.sdCardWorn && !sdCardHidden) WarningCard(stringResource(R.string.warning_sd_card), onHideSdCard)
+    }
+    if (filter?.due == true) WarningCard(stringResource(R.string.warning_filter))
+}
+
+private const val HUMIDITY_SENSOR_WARNING = 1
+
+@Composable
+private fun WarningCard(text: String, onHide: (() -> Unit)? = null) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ),
-    ) { Text(text, Modifier.padding(16.dp)) }
+    ) {
+        if (onHide == null) {
+            Text(text, Modifier.padding(16.dp))
+        } else {
+            Text(text, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+            TextButton(
+                onClick = onHide,
+                modifier = Modifier.align(Alignment.End).padding(horizontal = 4.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+            ) { Text(stringResource(R.string.hide)) }
+        }
+    }
 }
 
 @Composable
@@ -523,7 +556,7 @@ private fun HeliosScreenPreview() {
                 status = CardState(loading = true),
             ),
             onRefresh = {}, onRefreshLevel = {}, onRefreshBooster = {}, onRefreshTemperatures = {}, onRefreshFilter = {},
-            onRefreshBypass = {}, onRefreshStatus = {},
+            onRefreshBypass = {}, onRefreshStatus = {}, onHideSdCardWarning = {},
             onLevel = {}, onStartBooster = { _, _ -> }, onStopBooster = {}, onAddress = {},
         )
     }

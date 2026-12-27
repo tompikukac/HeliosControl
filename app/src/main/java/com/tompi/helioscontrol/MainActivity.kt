@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                     onRefreshTemperatures = viewModel::refreshTemperatures,
                     onRefreshFilter = viewModel::refreshFilter,
                     onRefreshBypass = viewModel::refreshBypass,
+                    onHideSdCardWarning = viewModel::hideSdCardWarning,
                     onRefreshStatus = viewModel::refreshStatus,
                     onLevel = viewModel::setLevel,
                     onStartBooster = viewModel::startBooster,

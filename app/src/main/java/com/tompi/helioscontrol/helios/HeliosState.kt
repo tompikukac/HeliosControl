@@ -43,7 +43,9 @@ data class Temperatures(
 }
 
 /** A szűrőcsere időzítője, nem a szűrő szennyezettsége; 0, ha a csere esedékes. */
-data class Filter(val minutesLeft: Long)
+data class Filter(val minutesLeft: Long) {
+    val due: Boolean get() = minutesLeft <= 0
+}
 
 data class MonthDay(val month: Int, val day: Int)
 
@@ -63,6 +65,18 @@ data class DeviceStatus(
     val preheaterPercent: Int,
     val fanMinutes: Long,
     val preheaterMinutes: Long,
+    /** Bitenként egy hiba, illetve figyelmeztetés; 0, ha nincs. */
     val errorCode: Long,
+    val warningCode: Long,
+    /** A készülék a típusneve helyén kéri az SD-kártya cseréjét. */
+    val sdCardWorn: Boolean,
     val firmware: String,
-)
+) {
+    /** A hibák sorszáma a Helios táblázata szerint, 1-től 32-ig. */
+    val errors: List<Int> get() = numbers(errorCode, 32)
+
+    /** A figyelmeztetések sorszáma, 1-től 8-ig. */
+    val warnings: List<Int> get() = numbers(warningCode, 8)
+
+    private fun numbers(code: Long, count: Int) = (1..count).filter { code shr (it - 1) and 1L == 1L }
+}

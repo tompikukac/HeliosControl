@@ -13,6 +13,20 @@ class HeliosClientTest {
     private val device = FakeHelios()
     private val client = HeliosClient("127.0.0.1", device.port, timeoutMs = 1_000, retryDelayMs = 5)
 
+    @Test
+    fun deviceWarningsAreRecognised() {
+        device.variables["v01123"] = "2147484162" // 2., 10. és 32. bit
+        device.variables["v01124"] = "1"
+        device.variables["v00000"] = "Please change the SD-Card"
+        device.variables["v01033"] = "0"
+
+        val status = client.readStatus()
+        assertEquals(listOf(2, 10, 32), status.errors)
+        assertEquals(listOf(1), status.warnings)
+        assertEquals(true, status.sdCardWorn)
+        assertEquals(true, client.readFilter().due)
+    }
+
     private val bypass = Bypass(
         open = false, roomTemperature = 24, outdoorTemperature = 18,
         from = MonthDay(6, 1), to = MonthDay(9, 30),
@@ -44,11 +58,12 @@ class HeliosClientTest {
         assertEquals(
             DeviceStatus(
                 supplyRpm = 851, extractRpm = 867, preheaterPercent = 0,
-                fanMinutes = 5_612_235, preheaterMinutes = 17_957, errorCode = 0, firmware = "2.27",
+                fanMinutes = 5_612_235, preheaterMinutes = 17_957, errorCode = 0,
+                warningCode = 0, sdCardWorn = false, firmware = "2.27",
             ),
             client.readStatus(),
         )
-        assertNames("v00348", "v00349", "v02117", "v01103", "v01105", "v01123", "v01101")
+        assertNames("v00348", "v00349", "v02117", "v01103", "v01105", "v01123", "v01124", "v00000", "v01101")
 
         assertEquals(emptyList<String>(), device.writes)
     }

@@ -22,6 +22,7 @@ private class ConnectionLostException(cause: IOException) : IOException(cause)
 
 /** Egy olvasható változó; [maxChars] az érték legnagyobb hossza a Helios leírása szerint. */
 private enum class Variable(val id: String, val maxChars: Int) {
+    DEVICE_NAME("v00000", 31),
     MODE("v00101", 1),
     LEVEL("v00102", 1),
     OUTDOOR("v00104", 7),
@@ -34,6 +35,7 @@ private enum class Variable(val id: String, val maxChars: Int) {
     BOOSTER_REMAINING("v00093", 3),
     QUIET("v00099", 1),
     ERROR_CODE("v01123", 10),
+    WARNING_CODE("v01124", 3),
     BYPASS("v02119", 1),
     SUPPLY_RPM("v00348", 4),
     EXTRACT_RPM("v00349", 4),
@@ -107,6 +109,8 @@ class HeliosClient(
             fanMinutes = readLong(Variable.FAN_MINUTES),
             preheaterMinutes = readLong(Variable.PREHEATER_MINUTES),
             errorCode = readLong(Variable.ERROR_CODE),
+            warningCode = readLong(Variable.WARNING_CODE),
+            sdCardWorn = read(Variable.DEVICE_NAME).contains("SD-Card", ignoreCase = true),
             firmware = read(Variable.FIRMWARE),
         )
     }

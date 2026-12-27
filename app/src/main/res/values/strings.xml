@@ -11,7 +11,47 @@
     <string name="error_busy">The unit is busy, another program is using it</string>
     <string name="error_response">Unexpected response from the unit</string>
     <string name="error_not_accepted">The unit did not accept the setting</string>
-    <string name="device_error">The unit reports an error, code: %1$d</string>
+    <string name="device_error">Unit error %1$d: %2$s</string>
+    <string name="warning_humidity_sensor">Warning: the internal humidity sensor provides no value</string>
+    <string name="warning_unknown">Unknown unit warning (%1$d)</string>
+    <string name="warning_sd_card">The unit is asking for its internal SD card to be replaced (it is inside the controller, not visible from outside). This is a job for Helios service.</string>
+    <string name="hide">Hide</string>
+    <string name="warning_filter">Filter change due. After changing it, confirm it in the unit\'s web interface.</string>
+    <!-- A Helios hibatáblázata, sorrendben az 1-estől a 32-esig. -->
+    <string-array name="device_errors">
+        <item>Supply fan speed fault</item>
+        <item>Extract fan speed fault</item>
+        <item>Unknown error</item>
+        <item>SD card write error</item>
+        <item>Bus overcurrent</item>
+        <item>Unknown error</item>
+        <item>Preheater zero-crossing fault (base unit)</item>
+        <item>Preheater zero-crossing fault (extension module)</item>
+        <item>Reheater zero-crossing fault (extension module)</item>
+        <item>Outdoor air sensor (T1) missing or cable broken</item>
+        <item>Supply air sensor (T2) missing or cable broken</item>
+        <item>Extract air sensor (T3) missing or cable broken</item>
+        <item>Exhaust air sensor (T4) missing or cable broken</item>
+        <item>Outdoor air sensor (T1) short circuit</item>
+        <item>Supply air sensor (T2) short circuit</item>
+        <item>Extract air sensor (T3) short circuit</item>
+        <item>Exhaust air sensor (T4) short circuit</item>
+        <item>Preheater extension module missing or failed</item>
+        <item>Reheater extension module missing or failed</item>
+        <item>Outdoor duct sensor (T5) missing or cable broken</item>
+        <item>Supply duct sensor (T6) missing or cable broken</item>
+        <item>Reheater return sensor (T7) missing or cable broken</item>
+        <item>Outdoor duct sensor (T5) short circuit</item>
+        <item>Supply duct sensor (T6) short circuit</item>
+        <item>Reheater return sensor (T7) short circuit</item>
+        <item>Preheater: automatic safety limiter tripped</item>
+        <item>Preheater: manual safety limiter tripped</item>
+        <item>Reheater: automatic safety limiter tripped</item>
+        <item>Reheater: manual safety limiter tripped</item>
+        <item>Reheater frost protection: return (T7) below 7 °C</item>
+        <item>Reheater frost protection: supply air (T6) below 7 °C</item>
+        <item>External water heater frost protection: below 5 °C</item>
+    </string-array>
     <string name="percent" translatable="false">%1$d%%</string>
     <string name="celsius" translatable="false">%1$.1f °C</string>
     <string name="minutes">%1$d min</string>

@@ -9,7 +9,47 @@
     <string name="error_busy">A készülék foglalt, másik program is használja</string>
     <string name="error_response">Váratlan válasz a készüléktől</string>
     <string name="error_not_accepted">A készülék nem vette át a beállítást</string>
-    <string name="device_error">A készülék hibát jelez, hibakód: %1$d</string>
+    <string name="device_error">Készülékhiba (%1$d): %2$s</string>
+    <string name="warning_humidity_sensor">Figyelmeztetés: a belső páraérzékelő nem ad értéket</string>
+    <string name="warning_unknown">Ismeretlen figyelmeztetés a készüléktől (%1$d)</string>
+    <string name="warning_sd_card">A készülék a belső SD-kártyája cseréjét kéri (a vezérlésben van, kívülről nem látszik). Ez a Helios szervizének a feladata.</string>
+    <string name="hide">Elrejtés</string>
+    <string name="warning_filter">Szűrőcsere esedékes. Csere után a készülék webes felületén nyugtázd.</string>
+    <!-- A Helios hibatáblázata, sorrendben az 1-estől a 32-esig. -->
+    <string-array name="device_errors">
+        <item>A befúvó ventilátor fordulatszáma hibás</item>
+        <item>Az elszívó ventilátor fordulatszáma hibás</item>
+        <item>Ismeretlen hiba</item>
+        <item>Nem sikerült az SD-kártyára írni</item>
+        <item>Túláram a buszon</item>
+        <item>Ismeretlen hiba</item>
+        <item>Előfűtő: nullátmenet-hiba (alapkészülék)</item>
+        <item>Előfűtő: nullátmenet-hiba (bővítőmodul)</item>
+        <item>Utófűtő: nullátmenet-hiba (bővítőmodul)</item>
+        <item>A külső levegő érzékelője (T1) hiányzik vagy szakadt</item>
+        <item>A befújt levegő érzékelője (T2) hiányzik vagy szakadt</item>
+        <item>Az elszívott levegő érzékelője (T3) hiányzik vagy szakadt</item>
+        <item>A kidobott levegő érzékelője (T4) hiányzik vagy szakadt</item>
+        <item>A külső levegő érzékelője (T1) zárlatos</item>
+        <item>A befújt levegő érzékelője (T2) zárlatos</item>
+        <item>Az elszívott levegő érzékelője (T3) zárlatos</item>
+        <item>A kidobott levegő érzékelője (T4) zárlatos</item>
+        <item>Az előfűtő bővítőmodulja hiányzik vagy hibás</item>
+        <item>Az utófűtő bővítőmodulja hiányzik vagy hibás</item>
+        <item>A külső légcsatorna érzékelője (T5) hiányzik vagy szakadt</item>
+        <item>A befúvó légcsatorna érzékelője (T6) hiányzik vagy szakadt</item>
+        <item>Az utófűtő visszatérő érzékelője (T7) hiányzik vagy szakadt</item>
+        <item>A külső légcsatorna érzékelője (T5) zárlatos</item>
+        <item>A befúvó légcsatorna érzékelője (T6) zárlatos</item>
+        <item>Az utófűtő visszatérő érzékelője (T7) zárlatos</item>
+        <item>Előfűtő: az automatikus biztonsági határoló kioldott</item>
+        <item>Előfűtő: a kézi biztonsági határoló kioldott</item>
+        <item>Utófűtő: az automatikus biztonsági határoló kioldott</item>
+        <item>Utófűtő: a kézi biztonsági határoló kioldott</item>
+        <item>Az utófűtő fagyvédelme: a visszatérő (T7) 7 °C alatt</item>
+        <item>Az utófűtő fagyvédelme: a befújt levegő (T6) 7 °C alatt</item>
+        <item>A külső vizes fűtő fagyvédelme: 5 °C alatt</item>
+    </string-array>
     <string name="minutes">%1$d perc</string>
     <string name="hours">%1$,d óra</string>
     <string name="level">Fokozat</string>

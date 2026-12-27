@@ -44,6 +44,8 @@ data class UiState(
     val bypass: CardState<Bypass> = CardState(),
     val status: CardState<DeviceStatus> = CardState(),
     val message: UiMessage? = null,
+    /** A felhasználó elrejtette az SD-kártya figyelmeztetését. */
+    val sdCardWarningHidden: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = listOf(level, booster, temperatures, filter, bypass, status).all { it.value == null && !it.loading }
@@ -76,15 +78,23 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
     private var generation = 0
 
     var ui by mutableStateOf(
-        UiState(preferences.getString(KEY_ADDRESS, null)?.let(Address::parse) ?: Address.DEFAULT)
+        UiState(
+            address = preferences.getString(KEY_ADDRESS, null)?.let(Address::parse) ?: Address.DEFAULT,
+            sdCardWarningHidden = preferences.getBoolean(KEY_SD_CARD_HIDDEN, false),
+        )
     )
         private set
 
     fun saveAddress(address: Address) {
-        preferences.edit { putString(KEY_ADDRESS, address.toString()) }
+        // Másik címen másik készülék lehet: annak a figyelmeztetése újra látszódjon.
+        val hidden = ui.sdCardWarningHidden && address == ui.address
+        preferences.edit {
+            putString(KEY_ADDRESS, address.toString())
+            putBoolean(KEY_SD_CARD_HIDDEN, hidden)
+        }
         generation++
         queue.clear()
-        ui = UiState(address)
+        ui = UiState(address, sdCardWarningHidden = hidden)
         refresh()
     }
 
@@ -96,7 +106,7 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
         enqueue(temperaturesCard) { readTemperatures() }
         enqueue(filterCard) { readFilter() }
         enqueue(bypassCard) { readBypass() }
-        enqueue(statusCard) { readStatus() }
+        loadStatus()
     }
 
     fun refreshLevel() = refreshCard { reloadLevel() }
@@ -109,7 +119,21 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshBypass() = refreshCard { enqueue(bypassCard, urgent = true) { readBypass() } }
 
-    fun refreshStatus() = refreshCard { enqueue(statusCard, urgent = true) { readStatus() } }
+    fun refreshStatus() = refreshCard { loadStatus(urgent = true) }
+
+    /** Ha a készülék már nem kéri a cserét, az elrejtés is törlődik, hogy egy újabb hiba látszódjon. */
+    private fun loadStatus(urgent: Boolean = false) = enqueue(
+        statusCard,
+        urgent = urgent,
+        onSuccess = { if (!it.sdCardWorn && ui.sdCardWarningHidden) setSdCardWarningHidden(false) },
+    ) { readStatus() }
+
+    fun hideSdCardWarning() = setSdCardWarningHidden(true)
+
+    private fun setSdCardWarningHidden(hidden: Boolean) {
+        preferences.edit { putBoolean(KEY_SD_CARD_HIDDEN, hidden) }
+        ui = ui.copy(sdCardWarningHidden = hidden)
+    }
 
     private fun refreshCard(read: () -> Unit) {
         if (ui.isEmpty) {
@@ -196,7 +220,11 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
                         if (it is HeliosUnreachableException) {
                             // A többi kártya is csak időtúllépésre várna.
                             queue.clear()
-                            ui = UiState(address, message = UiMessage(R.string.error_unreachable, address.host))
+                            ui = UiState(
+                                address,
+                                message = UiMessage(R.string.error_unreachable, address.host),
+                                sdCardWarningHidden = ui.sdCardWarningHidden,
+                            )
                         } else {
                             ui = card.set(ui, CardState(null, loading)).copy(
                                 message = UiMessage(
@@ -219,5 +247,6 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
 
     private companion object {
         const val KEY_ADDRESS = "address"
+        const val KEY_SD_CARD_HIDDEN = "sd_card_warning_hidden"
     }
 }
