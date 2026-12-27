@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -223,7 +224,7 @@ private fun BoosterSection(
                 }
             },
         ) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            TwoSided {
                 Value(
                     state?.let { stringResource(R.string.booster_remaining, it.remainingMinutes) },
                     loading,
@@ -520,9 +521,35 @@ private fun <T> Choice(
 
 @Composable
 private fun ValueRow(label: String, value: String?, loading: Boolean) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    TwoSided {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Value(value, loading, MaterialTheme.typography.titleMedium)
+    }
+}
+
+/**
+ * Két elem a sor két szélén. Ha nagy betűméretnél nem férnek el egymás mellett,
+ * a második az első alá kerül, jobbra igazítva.
+ */
+@Composable
+private fun TwoSided(content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val (start, end) = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val width = constraints.maxWidth
+        val gap = if (start.width > 0) 16.dp.roundToPx() else 0
+        if (start.width + gap + end.width <= width) {
+            val height = maxOf(start.height, end.height)
+            layout(width, height) {
+                start.placeRelative(0, (height - start.height) / 2)
+                end.placeRelative(width - end.width, (height - end.height) / 2)
+            }
+        } else {
+            val top = if (start.width > 0) start.height else 0
+            layout(width, top + end.height) {
+                start.placeRelative(0, 0)
+                end.placeRelative(width - end.width, top)
+            }
+        }
     }
 }
 
