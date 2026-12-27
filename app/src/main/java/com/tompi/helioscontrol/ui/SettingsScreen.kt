@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -39,10 +40,10 @@ fun SettingsScreen(address: Address, onBack: () -> Unit, onSave: (Address) -> Un
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Beállítások") },
+                title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Vissza")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -60,13 +61,13 @@ fun SettingsScreen(address: Address, onBack: () -> Unit, onSave: (Address) -> Un
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("A szellőztető IP-címe") },
+                label = { Text(stringResource(R.string.settings_address)) },
                 singleLine = true,
                 isError = parsed == null,
-                supportingText = { if (parsed == null) Text("Érvénytelen cím") },
+                supportingText = { if (parsed == null) Text(stringResource(R.string.settings_address_invalid)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
-            Button(onClick = { parsed?.let(onSave) }, enabled = parsed != null) { Text("Mentés") }
+            Button(onClick = { parsed?.let(onSave) }, enabled = parsed != null) { Text(stringResource(R.string.save)) }
         }
     }
 }

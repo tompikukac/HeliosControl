@@ -1,5 +1,6 @@
 package com.tompi.helioscontrol.ui
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +43,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -61,7 +65,8 @@ import com.tompi.helioscontrol.helios.LevelState
 import com.tompi.helioscontrol.helios.MonthDay
 import com.tompi.helioscontrol.helios.Temperatures
 import com.tompi.helioscontrol.ui.theme.HeliosControlTheme
-import java.util.Locale
+import java.time.Month
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,10 +100,10 @@ fun HeliosScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Szellőztető") },
+                title = { Text(stringResource(R.string.main_title)) },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Beállítások")
+                        Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
                     }
                 },
             )
@@ -122,9 +127,9 @@ fun HeliosScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ui.message?.let { WarningCard(it) }
+                ui.message?.let { WarningCard(if (it.argument == null) stringResource(it.text) else stringResource(it.text, it.argument)) }
                 val errorCode = ui.status.value?.errorCode ?: 0
-                if (errorCode != 0L) WarningCard("A készülék hibát jelez, hibakód: $errorCode")
+                if (errorCode != 0L) WarningCard(stringResource(R.string.device_error, errorCode))
                 LevelSection(ui.level, boosterRunning = ui.booster.value?.running == true, onLevel, onRefreshLevel)
                 BoosterSection(ui.booster, onStartBooster, onStopBooster, onRefreshBooster)
                 TemperatureSection(ui.temperatures, onRefreshTemperatures)
@@ -145,13 +150,15 @@ private fun LevelSection(
     onRefresh: () -> Unit,
 ) {
     val state = card.fresh()
-    Section("Fokozat", action = { RefreshButton("Fokozat frissítése", card.loading, onRefresh) }) {
-        Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, state != null, onLevel) { "$it. fokozat" }
+    Section(stringResource(R.string.level), action = { RefreshButton(stringResource(R.string.level_refresh), card.loading, onRefresh) }) {
+        Choice(HeliosClient.LEVELS.map { it to "$it" }, state?.level, state != null, onLevel) {
+            stringResource(R.string.level_value, it)
+        }
         Value(
             state?.let {
                 when {
-                    boosterRunning -> "A booster felülírhatja a fokozatot."
-                    it.quiet -> "A csendes mód felülírhatja a fokozatot."
+                    boosterRunning -> stringResource(R.string.level_booster_note)
+                    it.quiet -> stringResource(R.string.level_quiet_note)
                     else -> ""
                 }
             },
@@ -174,23 +181,31 @@ private fun BoosterSection(
     val last = card.value
     if (last?.running == true) {
         Section(
-            title = "Booster",
+            title = stringResource(R.string.booster),
             action = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Fut", color = MaterialTheme.colorScheme.primary)
-                    RefreshButton("Booster frissítése", loading, onRefresh)
+                    Text(stringResource(R.string.booster_running), color = MaterialTheme.colorScheme.primary)
+                    RefreshButton(stringResource(R.string.booster_refresh), loading, onRefresh)
                 }
             },
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Value(state?.let { "Még ${it.remainingMinutes} perc" }, loading, MaterialTheme.typography.titleMedium)
-                Value(state?.let { "${it.level}. fokozat" }, loading, MaterialTheme.typography.bodyLarge)
+                Value(
+                    state?.let { stringResource(R.string.booster_remaining, it.remainingMinutes) },
+                    loading,
+                    MaterialTheme.typography.titleMedium,
+                )
+                Value(
+                    state?.let { stringResource(R.string.level_value, it.level) },
+                    loading,
+                    MaterialTheme.typography.bodyLarge,
+                )
             }
             LinearProgressIndicator(
                 progress = { if (last.minutes > 0) last.remainingMinutes.toFloat() / last.minutes else 0f },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = onStop, modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text("Leállítás") }
+            Button(onClick = onStop, modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text(stringResource(R.string.booster_stop)) }
         }
         return
     }
@@ -202,18 +217,21 @@ private fun BoosterSection(
     var minutes by rememberSaveable(last?.minutes) { mutableIntStateOf(boosterStep((last?.minutes ?: 0).toFloat())) }
     val range = HeliosClient.BOOSTER_MINUTES
 
-    Section("Booster", action = { RefreshButton("Booster frissítése", loading, onRefresh) }) {
-        Text("Fokozat")
+    val duration = stringResource(R.string.minutes, minutes)
+    val durationDescription = stringResource(R.string.booster_duration_description)
+
+    Section(stringResource(R.string.booster), action = { RefreshButton(stringResource(R.string.booster_refresh), loading, onRefresh) }) {
+        Text(stringResource(R.string.booster_level))
         Choice(HeliosClient.BOOSTER_LEVELS.map { it to "$it" }, level.takeIf { state != null }, state != null, { level = it }) {
-            "Booster $it. fokozat"
+            stringResource(R.string.booster_level_value, it)
         }
-        ValueRow("Időtartam", state?.let { "$minutes perc" }, loading)
+        ValueRow(stringResource(R.string.booster_duration), state?.let { duration }, loading)
         Slider(
             value = minutes.toFloat(),
             onValueChange = { minutes = boosterStep(it) },
             modifier = Modifier.semantics {
-                contentDescription = "Booster időtartama"
-                stateDescription = "$minutes perc"
+                contentDescription = durationDescription
+                stateDescription = duration
             },
             enabled = state != null,
             valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -222,7 +240,7 @@ private fun BoosterSection(
             onClick = { level?.let { onStart(it, minutes) } },
             modifier = Modifier.fillMaxWidth(),
             enabled = state != null && level != null,
-        ) { Text("Indítás") }
+        ) { Text(stringResource(R.string.booster_start)) }
     }
 }
 
@@ -234,11 +252,11 @@ private fun boosterStep(minutes: Float): Int =
 private fun TemperatureSection(card: CardState<Temperatures>, onRefresh: () -> Unit) {
     val loading = card.loading
     val state = card.fresh()
-    Section("Hőmérsékletek", action = { RefreshButton("Hőmérsékletek frissítése", loading, onRefresh) }) {
-        ValueRow("Külső levegő", state?.let { temperature(it.outdoor) }, loading)
-        ValueRow("Befújt levegő", state?.let { temperature(it.supply) }, loading)
-        ValueRow("Elszívott levegő", state?.let { temperature(it.extract) }, loading)
-        ValueRow("Kidobott levegő", state?.let { temperature(it.exhaust) }, loading)
+    Section(stringResource(R.string.temperatures), action = { RefreshButton(stringResource(R.string.temperatures_refresh), loading, onRefresh) }) {
+        ValueRow(stringResource(R.string.temperature_outdoor), state?.let { temperature(it.outdoor) }, loading)
+        ValueRow(stringResource(R.string.temperature_supply), state?.let { temperature(it.supply) }, loading)
+        ValueRow(stringResource(R.string.temperature_extract), state?.let { temperature(it.extract) }, loading)
+        ValueRow(stringResource(R.string.temperature_exhaust), state?.let { temperature(it.exhaust) }, loading)
     }
 }
 
@@ -251,43 +269,65 @@ private fun StatusSection(
 ) {
     val loading = card.loading
     val state = card.fresh()
-    Section("Állapot", action = { RefreshButton("Állapot frissítése", loading || detailsCard.loading, onRefresh) }) {
-        ValueRow("Szűrő", state?.let { filter(it.filterMinutes) }, loading)
-        ValueRow("Ventilátor", state?.let { "${it.fanPercent}%" }, loading)
-        ValueRow("Fordulat be / el", state?.let { "${it.supplyRpm} / ${it.extractRpm}" }, loading)
+    Section(
+        title = stringResource(R.string.status),
+        action = { RefreshButton(stringResource(R.string.status_refresh), loading || detailsCard.loading, onRefresh) },
+    ) {
+        ValueRow(stringResource(R.string.filter), state?.let { filter(it.filterMinutes) }, loading)
+        ValueRow(stringResource(R.string.fan), state?.let { stringResource(R.string.percent, it.fanPercent) }, loading)
+        ValueRow(
+            stringResource(R.string.fan_rpm),
+            state?.let { stringResource(R.string.fan_rpm_value, it.supplyRpm, it.extractRpm) },
+            loading,
+        )
         if ((card.value?.preheaterPercent ?: 0) > 0) {
-            ValueRow("Előfűtő", state?.let { "${it.preheaterPercent}%" }, loading)
+            ValueRow(
+                stringResource(R.string.preheater),
+                state?.let { stringResource(R.string.percent, it.preheaterPercent) },
+                loading,
+            )
         }
         ValueRow(
-            "Hővisszanyerés",
+            stringResource(R.string.heat_recovery),
             temperaturesCard.fresh()?.let { temperatures ->
-                temperatures.recoveryPercent?.let { "$it%" } ?: "Nem számolható"
+                temperatures.recoveryPercent?.let { stringResource(R.string.percent, it) }
+                    ?: stringResource(R.string.heat_recovery_unknown)
             },
             temperaturesCard.loading,
         )
         ValueRow(
-            "Bypass",
+            stringResource(R.string.bypass),
             state?.let {
                 when (it.bypassOpen) {
-                    true -> "Nyitva"
-                    false -> "Zárva"
-                    null -> "Nincs adat"
+                    true -> stringResource(R.string.bypass_open)
+                    false -> stringResource(R.string.bypass_closed)
+                    null -> stringResource(R.string.bypass_unknown)
                 }
             },
             loading,
         )
-        ValueRow("Hibakód", state?.let { if (it.errorCode == 0L) "Nincs hiba" else "${it.errorCode}" }, loading)
+        ValueRow(
+            stringResource(R.string.error_code),
+            state?.let { if (it.errorCode == 0L) stringResource(R.string.error_code_none) else "${it.errorCode}" },
+            loading,
+        )
         HorizontalDivider()
         val details = detailsCard.fresh()
-        ValueRow("Bypass időszak", details?.let { "${date(it.bypassFrom)} – ${date(it.bypassTo)}" }, detailsCard.loading)
         ValueRow(
-            "Bypass bent / kint",
-            details?.let { "${it.bypassRoomTemperature} / ${it.bypassOutdoorTemperature} °C" },
+            stringResource(R.string.bypass_period),
+            details?.let { stringResource(R.string.bypass_period_value, date(it.bypassFrom), date(it.bypassTo)) },
             detailsCard.loading,
         )
-        ValueRow("Üzemidő", details?.let { hours(it.fanMinutes) }, detailsCard.loading)
-        ValueRow("Előfűtő üzemideje", details?.let { hours(it.preheaterMinutes) }, detailsCard.loading)
-        ValueRow("Firmware", details?.firmware, detailsCard.loading)
+        ValueRow(
+            stringResource(R.string.bypass_limits),
+            details?.let {
+                stringResource(R.string.bypass_limits_value, it.bypassRoomTemperature, it.bypassOutdoorTemperature)
+            },
+            detailsCard.loading,
+        )
+        ValueRow(stringResource(R.string.operating_time), details?.let { hours(it.fanMinutes) }, detailsCard.loading)
+        ValueRow(stringResource(R.string.preheater_operating_time), details?.let { hours(it.preheaterMinutes) }, detailsCard.loading)
+        ValueRow(stringResource(R.string.firmware), details?.firmware, detailsCard.loading)
     }
 }
 
@@ -327,17 +367,18 @@ private fun <T> Choice(
     selected: T?,
     enabled: Boolean,
     onSelect: (T) -> Unit,
-    description: (T) -> String? = { null },
+    description: @Composable (T) -> String,
 ) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (value, label) ->
+            val text = description(value)
             SegmentedButton(
                 selected = value == selected,
                 onClick = { onSelect(value) },
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
                 enabled = enabled,
                 icon = {},
-                modifier = Modifier.semantics { description(value)?.let { contentDescription = it } },
+                modifier = Modifier.semantics { contentDescription = text },
             ) { Text(label) }
         }
     }
@@ -355,7 +396,7 @@ private fun ValueRow(label: String, value: String?, loading: Boolean) {
 @Composable
 private fun Value(text: String?, loading: Boolean, style: TextStyle) {
     Box(contentAlignment = Alignment.CenterStart) {
-        Text(if (loading) "" else text ?: "–", style = style)
+        Text(if (loading) "" else text ?: stringResource(R.string.no_value), style = style)
         if (loading) LinearProgressIndicator(Modifier.width(56.dp))
     }
 }
@@ -371,19 +412,30 @@ private fun WarningCard(text: String) {
     ) { Text(text, Modifier.padding(16.dp)) }
 }
 
+@Composable
 private fun filter(minutes: Long): String {
-    val days = (minutes + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY
-    return if (days <= 0) "Csere esedékes" else "Még $days nap"
+    val days = ((minutes + MINUTES_PER_DAY - 1) / MINUTES_PER_DAY).toInt()
+    return if (days <= 0) stringResource(R.string.filter_due) else pluralStringResource(R.plurals.filter_days, days, days)
 }
 
 private const val MINUTES_PER_DAY = 24 * 60
 
-private fun hours(minutes: Long): String = String.format(Locale.forLanguageTag("hu"), "%,d óra", minutes / 60)
+@Composable
+private fun hours(minutes: Long): String = stringResource(R.string.hours, minutes / 60)
 
-private fun date(value: MonthDay): String = String.format(Locale.ROOT, "%02d.%02d.", value.month, value.day)
+/** Hónap és nap a telefon nyelvén; a készülék akár nem létező napot (például június 31.) is adhat. */
+@Composable
+private fun date(value: MonthDay): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val month = Month.of(value.month)
+    val pattern = DateFormat.getBestDateTimePattern(locale, "MMMd")
+    return java.time.MonthDay.of(month, value.day.coerceAtMost(month.maxLength()))
+        .format(DateTimeFormatter.ofPattern(pattern, locale))
+}
 
+@Composable
 private fun temperature(value: Double?): String =
-    if (value == null) "Nincs érzékelő" else String.format(Locale.forLanguageTag("hu"), "%.1f °C", value)
+    if (value == null) stringResource(R.string.temperature_no_sensor) else stringResource(R.string.celsius, value)
 
 @Preview(showBackground = true)
 @Composable

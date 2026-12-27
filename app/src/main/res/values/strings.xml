@@ -1,3 +1,68 @@
 <resources>
-    <string name="app_name">HeliosControl</string>
+    <string name="app_name" translatable="false">HeliosControl</string>
+    <string name="main_title">Ventilation</string>
+    <string name="no_value" translatable="false">–</string>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="save">Save</string>
+    <string name="settings_address">Ventilation unit IP address</string>
+    <string name="settings_address_invalid">Invalid address</string>
+    <string name="error_unreachable">The unit is unreachable (%1$s)</string>
+    <string name="error_busy">The unit is busy, another program is using it</string>
+    <string name="error_response">Unexpected response from the unit</string>
+    <string name="error_not_accepted">The unit did not accept the setting</string>
+    <string name="device_error">The unit reports an error, code: %1$d</string>
+    <string name="percent" translatable="false">%1$d%%</string>
+    <string name="celsius" translatable="false">%1$.1f °C</string>
+    <string name="minutes">%1$d min</string>
+    <string name="hours">%1$,d h</string>
+    <string name="level">Fan level</string>
+    <string name="level_refresh">Refresh fan level</string>
+    <string name="level_value">Level %1$d</string>
+    <string name="level_booster_note">The booster may override the fan level.</string>
+    <string name="level_quiet_note">Quiet mode may override the fan level.</string>
+    <string name="booster" translatable="false">Booster</string>
+    <string name="booster_refresh">Refresh booster</string>
+    <string name="booster_running">Running</string>
+    <string name="booster_remaining">%1$d min left</string>
+    <string name="booster_level">Level</string>
+    <string name="booster_level_value">Booster level %1$d</string>
+    <string name="booster_duration">Duration</string>
+    <string name="booster_duration_description">Booster duration</string>
+    <string name="booster_start">Start</string>
+    <string name="booster_stop">Stop</string>
+    <string name="temperatures">Temperatures</string>
+    <string name="temperatures_refresh">Refresh temperatures</string>
+    <string name="temperature_outdoor">Outdoor air</string>
+    <string name="temperature_supply">Supply air</string>
+    <string name="temperature_extract">Extract air</string>
+    <string name="temperature_exhaust">Exhaust air</string>
+    <string name="temperature_no_sensor">No sensor</string>
+    <string name="status">Status</string>
+    <string name="status_refresh">Refresh status</string>
+    <string name="filter">Filter</string>
+    <string name="filter_due">Change due</string>
+    <string name="fan">Fan</string>
+    <string name="fan_rpm">Speed supply / extract</string>
+    <string name="fan_rpm_value" translatable="false">%1$d / %2$d</string>
+    <string name="preheater">Preheater</string>
+    <string name="heat_recovery">Heat recovery</string>
+    <string name="heat_recovery_unknown">Not available</string>
+    <string name="bypass" translatable="false">Bypass</string>
+    <string name="bypass_open">Open</string>
+    <string name="bypass_closed">Closed</string>
+    <string name="bypass_unknown">No data</string>
+    <string name="error_code">Error code</string>
+    <string name="error_code_none">No errors</string>
+    <string name="bypass_period">Bypass period</string>
+    <string name="bypass_period_value" translatable="false">%1$s – %2$s</string>
+    <string name="bypass_limits">Bypass indoor / outdoor</string>
+    <string name="bypass_limits_value" translatable="false">%1$d / %2$d °C</string>
+    <string name="operating_time">Operating time</string>
+    <string name="preheater_operating_time">Preheater operating time</string>
+    <string name="firmware" translatable="false">Firmware</string>
+    <plurals name="filter_days">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
 </resources>

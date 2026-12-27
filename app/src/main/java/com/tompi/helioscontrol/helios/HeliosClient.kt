@@ -5,8 +5,14 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 
-/** A művelet nem sikerült, például mert a készülék nem értelmezhető választ adott. */
+/**
+ * A művelet nem sikerült, például mert a készülék nem értelmezhető választ adott.
+ * Az üzenetek a naplóba valók: a felületen megjelenő, lefordított szöveget a kivétel fajtája dönti el.
+ */
 open class HeliosException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/** Ismételten másik program változója jött vissza. */
+class HeliosBusyException(message: String) : HeliosException(message)
 
 /** Nincs kapcsolat a készülékkel, vagy nem válaszol. */
 class HeliosUnreachableException(message: String, cause: Throwable) : HeliosException(message, cause)
@@ -252,7 +258,7 @@ class HeliosClient(
                 val answer = receiveText(variable)
                 if (answer.startsWith("${variable.id}=")) return answer.substringAfter('=').trim()
             }
-            throw HeliosException("A készülék foglalt, másik program is használja")
+            throw HeliosBusyException("A készülék foglalt, másik program is használja")
         }
 
         private fun sendText(text: String) {

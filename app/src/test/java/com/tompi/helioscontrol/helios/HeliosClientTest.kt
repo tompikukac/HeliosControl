@@ -87,7 +87,7 @@ class HeliosClientTest {
     @Test
     fun givesUpAfterThirdCollision() {
         device.collisions = 3
-        assertThrows(HeliosException::class.java) { client.readLevel() }
+        assertThrows(HeliosBusyException::class.java) { client.readLevel() }
     }
 
     @Test

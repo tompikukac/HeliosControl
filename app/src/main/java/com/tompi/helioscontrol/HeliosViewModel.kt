@@ -3,6 +3,7 @@ package com.tompi.helioscontrol
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.tompi.helioscontrol.helios.Booster
 import com.tompi.helioscontrol.helios.DeviceDetails
 import com.tompi.helioscontrol.helios.DeviceStatus
+import com.tompi.helioscontrol.helios.HeliosBusyException
 import com.tompi.helioscontrol.helios.HeliosClient
 import com.tompi.helioscontrol.helios.HeliosException
 import com.tompi.helioscontrol.helios.HeliosUnreachableException
@@ -29,6 +31,9 @@ data class CardState<T>(
     val loading: Boolean = false,
 )
 
+/** A nyelv csak a megjelenítéskor dől el, ezért itt a szövegnek csak az azonosítója van. */
+data class UiMessage(@param:StringRes val text: Int, val argument: String? = null)
+
 data class UiState(
     val address: Address,
     val level: CardState<LevelState> = CardState(),
@@ -37,7 +42,7 @@ data class UiState(
     /** Az Állapot kártya két részletben tölt, hogy egy közben kért beállításnak kevesebbet kelljen várnia. */
     val status: CardState<DeviceStatus> = CardState(),
     val details: CardState<DeviceDetails> = CardState(),
-    val message: String? = null,
+    val message: UiMessage? = null,
 ) {
     val isEmpty: Boolean
         get() = listOf(level, booster, temperatures, status, details).all { it.value == null && !it.loading }
@@ -144,7 +149,7 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
             card,
             urgent = true,
             onSuccess = {
-                if (!accepted(it)) ui = ui.copy(message = "A készülék nem vette át a beállítást")
+                if (!accepted(it)) ui = ui.copy(message = UiMessage(R.string.error_not_accepted))
                 then()
             },
             action = action,
@@ -188,9 +193,13 @@ class HeliosViewModel(application: Application) : AndroidViewModel(application) 
                         if (it is HeliosUnreachableException) {
                             // A többi kártya is csak időtúllépésre várna.
                             queue.clear()
-                            ui = UiState(address, message = it.message)
+                            ui = UiState(address, message = UiMessage(R.string.error_unreachable, address.host))
                         } else {
-                            ui = card.set(ui, CardState(null, loading)).copy(message = it.message)
+                            ui = card.set(ui, CardState(null, loading)).copy(
+                                message = UiMessage(
+                                    if (it is HeliosBusyException) R.string.error_busy else R.string.error_response
+                                )
+                            )
                         }
                     },
                 )
