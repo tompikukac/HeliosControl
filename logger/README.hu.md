@@ -1,4 +1,4 @@
-# Helios naplózó
+# HeliosLogger
 
 *In English: [README.md](README.md)*
 

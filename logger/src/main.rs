@@ -62,7 +62,7 @@ fn main() -> ExitCode {
 }
 
 fn run(config: Config) -> ! {
-    println!("Indul: {} olvasása {} másodpercenként", config.client.address, config.interval);
+    println!("HeliosLogger indul: {} olvasása {} másodpercenként", config.client.address, config.interval);
     // Legfeljebb egynapi mérés vár elküldésre.
     let mut queue = Queue::new((DAY / config.interval) as usize);
     let interval = Duration::from_secs(config.interval);

@@ -1,4 +1,4 @@
-# Helios logger
+# HeliosLogger
 
 *Magyarul: [README.hu.md](README.hu.md)*
 
