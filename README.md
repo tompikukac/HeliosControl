@@ -62,6 +62,10 @@ Kotlin and Jetpack Compose. The source is in `app/src/main/java/com/tompi/helios
 
 The unit exchanges variables as text through a single shared buffer (for example `v00104=5.3`). The app therefore sends one query at a time, checks the variable name in every response, and retries after a collision. If several programs use the unit at once, the message "The unit is busy" may appear.
 
+## Logger
+
+The [`logger/`](logger/README.md) folder holds a separate, read-only Docker program that writes the temperatures to InfluxDB.
+
 ## Legal notice
 
 This is a private, unofficial project. It is not affiliated with Helios Ventilatoren; the names "Helios" and "easyControls" belong to their respective owners. Use at your own risk.

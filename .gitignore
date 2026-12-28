@@ -13,3 +13,5 @@
 .externalNativeBuild
 .cxx
 local.properties
+/logger/.env
+/logger/target

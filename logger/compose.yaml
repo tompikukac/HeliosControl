@@ -1,0 +1,15 @@
+services:
+  helios-logger:
+    build: .
+    image: helios-logger
+    container_name: helios-logger
+    env_file: .env
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"

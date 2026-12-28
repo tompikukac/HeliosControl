@@ -62,6 +62,10 @@ Kotlin és Jetpack Compose, a forrás az `app/src/main/java/com/tompi/helioscont
 
 A készülék a változókat szövegként, egyetlen közös pufferen át adja (például `v00104=5.3`). Ezért az app egyesével kérdez, minden válasznál ellenőrzi a változó nevét, és ütközéskor újrapróbálja. Ha egyszerre több program használja a készüléket, megjelenhet a „készülék foglalt” üzenet.
 
+## Naplózó
+
+A [`logger/`](logger/README.hu.md) mappában egy külön, csak olvasó Docker-program van, ami a hőmérsékleteket InfluxDB-be írja.
+
 ## Jogi megjegyzés
 
 Magáncélú, nem hivatalos projekt. Nem áll kapcsolatban a Helios Ventilatoren céggel, a „Helios” név és az „easyControls” a jogtulajdonosáé. Használata saját felelősségre történik.
